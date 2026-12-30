@@ -6,7 +6,8 @@
  * Behaviour: the trigger toggles the list; ArrowDown on the trigger opens it;
  * the list closes on a click on an item (after calling its `onSelect`), on a
  * pointer down outside the menu, on Esc (the focus goes back to the trigger)
- * and on Tab. Arrow keys, Home and End move between the items.
+ * and on Tab. Arrow keys, Home and End move between the items. The list stays
+ * inside the window, also when its button is near the right edge of a phone.
  */
 
 export interface MenuItem {
@@ -50,6 +51,9 @@ export interface Menu {
   /** The "Label ▾" button (the App updates its label, aria-label and title). */
   readonly trigger: HTMLButtonElement;
 }
+
+/** Space between an open list and the edges of the window. */
+const WINDOW_MARGIN_PX = 8;
 
 /**
  * Mount the dropdown into `container` (which becomes the `.z1-menu` anchor).
@@ -161,9 +165,20 @@ export function createMenu(container: HTMLElement, options: MenuOptions, groups:
     }
   };
 
+  /** The list starts under the left edge of its button; near the right edge of a phone it moves to the left. */
+  function keepInWindow(): void {
+    list.style.left = '';
+    // Not the list's own rectangle on screen: that one is still being animated.
+    const left = container.getBoundingClientRect().left + list.offsetLeft;
+    const room = document.documentElement.clientWidth - list.offsetWidth - WINDOW_MARGIN_PX;
+    const beyond = left - Math.max(room, WINDOW_MARGIN_PX);
+    if (beyond > 0) list.style.left = `${list.offsetLeft - beyond}px`;
+  }
+
   function open(): void {
     if (!list.hidden) return;
     list.hidden = false;
+    keepInWindow();
     trigger.setAttribute('aria-expanded', 'true');
     document.addEventListener('pointerdown', onDocumentPointerDown);
     items[0]?.focus();

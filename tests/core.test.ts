@@ -6,8 +6,15 @@ import type { BoardEvent, ConsoleMessage, RuntimeContext } from '../src/types';
 
 type Api = Record<string, (...args: unknown[]) => unknown>;
 
-function make(): { api: Api; board: Board; clock: VirtualClock; events: BoardEvent[]; messages: ConsoleMessage[] } {
-  const clock = new VirtualClock();
+/** A clock that wakes the sketch too late, as a busy page does; never from a sleep of nothing. */
+class LateClock extends VirtualClock {
+  late = 0;
+  override async sleep(ms: number, signal?: AbortSignal): Promise<void> {
+    await super.sleep(ms > 0 ? ms + this.late : 0, signal);
+  }
+}
+
+function make<C extends VirtualClock = VirtualClock>(clock: C = new VirtualClock() as C): { api: Api; board: Board; clock: C; events: BoardEvent[]; messages: ConsoleMessage[] } {
   const board = new Board(clock);
   const events: BoardEvent[] = [];
   const messages: ConsoleMessage[] = [];
@@ -86,6 +93,36 @@ describe('core API', () => {
     expect(api.millis!()).toBe(250);
     await api.delayMicroseconds!(1500);
     expect(api.micros!()).toBe(251500);
+  });
+
+  it('a loop of short delays keeps its speed on a page that wakes it late', async () => {
+    for (const [ms, late] of [[15, 9], [15, 40], [1, 4], [50, 16]] as const) {
+      const { api, clock } = make(new LateClock());
+      clock.late = late;
+      for (let i = 0; i < 200; i++) await api.delay!(ms);
+      expect(clock.now(), `200 x delay(${ms}), ${late} ms late`).toBeGreaterThanOrEqual(200 * ms);
+      expect(clock.now(), `200 x delay(${ms}), ${late} ms late`).toBeLessThanOrEqual(200 * ms + late);
+    }
+  });
+
+  it('a long delay is never shorter than it says, and a page that stood still is not caught up with', async () => {
+    const { api, clock } = make(new LateClock());
+    const took = async (ms: number): Promise<number> => {
+      const start = clock.now();
+      await api.delay!(ms);
+      return clock.now() - start;
+    };
+    clock.late = 30;
+    await api.delay!(10);
+    clock.late = 0;
+    expect(await took(2000)).toBe(2000); // the DHT22 needs its two seconds
+    expect(await took(10)).toBe(10); // nor is the lateness kept for later
+    clock.late = 5000; // another program, another tab, a dialog of the browser
+    await api.delay!(20);
+    clock.late = 0;
+    let skipped = 0;
+    while ((await took(20)) < 20) skipped++;
+    expect(skipped).toBe(3); // 50 ms of the sketch, not 5 seconds
   });
 
   it('tone with a duration ends by itself and only one tone plays at a time', async () => {

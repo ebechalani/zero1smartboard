@@ -50,6 +50,8 @@ const SERIAL_PULSE_MS = 80;
 const LCD_BLINK_PERIOD_MS = 500;
 /** How long the ultrasonic "ping" rings stay visible after a trigger pulse. */
 const PING_FADE_MS = 250;
+/** A press on a push button lasts at least this long, as `ButtonPeripheral.click()` does. */
+const SHORTEST_PRESS_MS = 80;
 /** Columns of display memory per row on the HD44780 (only 16 are visible). */
 const LCD_MEMORY_COLS = 40;
 
@@ -262,6 +264,8 @@ class BoardViewImpl implements BoardView {
   private rxUntil = 0;
   /** Buttons currently held through the keyboard (key → peripheral). */
   private readonly keysHeld = new Map<string, ButtonPeripheral>();
+  /** What a click does, by the id of the control (`bindToggle`). */
+  private readonly clickActions = new Map<string, () => void>();
   private potDrag: PotDrag | null = null;
 
   constructor(
@@ -342,6 +346,7 @@ class BoardViewImpl implements BoardView {
     this.bindPlug(this.plugToggles[0], board.servo);
     this.bindPlug(this.plugToggles[1], board.ultrasonic);
     this.bindPlug(this.plugToggles[2], board.dht);
+    this.bindClicksAcrossSheets();
 
     this.cleanups.push(
       board.on((e) => {
@@ -593,12 +598,29 @@ class BoardViewImpl implements BoardView {
 
   /** Pointer and keyboard (Enter / Space while focused) handling of one push button. */
   private bindButton(group: Element, button: ButtonPeripheral): void {
-    const release = (): void => button.release();
+    /** When the pointer pressed the button; null while it does not hold it. */
+    let pressedAt: number | null = null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const release = (): void => {
+      if (pressedAt === null) return;
+      clearTimeout(timer);
+      const early = SHORTEST_PRESS_MS - (performance.now() - pressedAt);
+      if (early > 0) {
+        // A tap on a touchpad presses and lets go in the same moment: no sketch could see that.
+        timer = setTimeout(release, early);
+        return;
+      }
+      pressedAt = null;
+      button.release();
+    };
+    this.cleanups.push(() => clearTimeout(timer));
     for (const el of this.touchable(group)) {
       this.listen(el, 'pointerdown', (e: PointerEvent) => {
         if (e.button !== 0) return;
         e.preventDefault();
         capturePointer(el, e.pointerId);
+        clearTimeout(timer);
+        pressedAt = performance.now();
         button.press();
       });
       this.listen(el, 'pointerup', release);
@@ -663,7 +685,7 @@ class BoardViewImpl implements BoardView {
           startPot: potLdr.state.pot,
           scale: this.pixelsPerUnit(),
         };
-        if (typeof this.pot.focus === 'function') this.pot.focus({ preventScroll: true });
+        focusOn(this.pot);
       });
       this.listen(el, 'pointermove', (e: PointerEvent) => {
         const drag = this.potDrag;
@@ -697,11 +719,37 @@ class BoardViewImpl implements BoardView {
 
   /** A clickable group that runs `action` on click or on Enter / Space while focused. */
   private bindToggle(el: Element, action: () => void): void {
-    for (const target of this.touchable(el)) this.listen(target, 'click', () => action());
+    const click = (): void => {
+      action();
+      // A sheet above the PCB cannot have the focus; from here Space flips the switch back and Tab goes on.
+      focusOn(el);
+    };
+    this.clickActions.set(el.id, click);
+    for (const target of this.touchable(el)) this.listen(target, 'click', click);
     this.listen(el, 'keydown', (e: KeyboardEvent) => {
       if (!isActivationKey(e) || e.repeat) return;
       e.preventDefault();
       action();
+    });
+  }
+
+  /**
+   * A control has a sheet on the PCB and one or more above it. When the mouse slips from one to the other between
+   * press and release, the browser gives the click to the element around the sheets: it still is a click on the control.
+   */
+  private bindClicksAcrossSheets(): void {
+    const { world } = this.scene;
+    let pressed: string | null = null;
+    let released: string | null = null;
+    this.listen(world, 'pointerdown', (e: PointerEvent) => {
+      pressed = controlAt(e.target);
+      released = null;
+    });
+    this.listen(world, 'pointerup', (e: PointerEvent) => {
+      released = controlAt(e.target);
+    });
+    this.listen(world, 'click', (e: MouseEvent) => {
+      if (e.target === world && pressed !== null && pressed === released) this.clickActions.get(pressed)?.();
     });
   }
 
@@ -764,6 +812,18 @@ class BoardViewImpl implements BoardView {
 // ---------------------------------------------------------------------------
 // Small pure helpers
 // ---------------------------------------------------------------------------
+
+/** The id of the control that `target` belongs to, on the PCB or on a sheet above it. */
+function controlAt(target: EventTarget | null): string | null {
+  const shape = target instanceof Element ? target.closest('.z1-hit, .z1-click') : null;
+  return shape && (shape.getAttribute('data-for') ?? shape.id);
+}
+
+/** Give a clicked control of the drawing the keyboard focus, without scrolling the page to it or drawing a ring around it. */
+function focusOn(el: Element): void {
+  const { focus } = el as Partial<SVGElement>;
+  if (typeof focus === 'function') focus.call(el, { preventScroll: true, focusVisible: false } as FocusOptions);
+}
 
 function isActivationKey(e: KeyboardEvent): boolean {
   return e.key === 'Enter' || e.key === ' ';

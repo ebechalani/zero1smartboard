@@ -584,15 +584,46 @@ describe('change detection', () => {
 // ---------------------------------------------------------------------------
 
 describe('push buttons', () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+  /** Longer than the shortest press. */
+  const holdALittle = (): void => void vi.advanceTimersByTime(100);
+
   it('presses on pointerdown and releases on pointerup', () => {
     const { board } = mountTracked();
     const button1 = byId(BOARD_IDS.buttonA);
     button1.dispatchEvent(pointer('pointerdown'));
+    holdALittle();
     expect(board.buttonA.press).toHaveBeenCalledTimes(1);
     expect(board.buttonA.release).not.toHaveBeenCalled();
     button1.dispatchEvent(pointer('pointerup'));
     expect(board.buttonA.release).toHaveBeenCalledTimes(1);
+    button1.dispatchEvent(pointer('lostpointercapture'));
+    button1.dispatchEvent(pointer('pointerleave'));
+    expect(board.buttonA.release).toHaveBeenCalledTimes(1);
     expect(board.buttonB.press).not.toHaveBeenCalled();
+  });
+
+  it('holds a tap, whose down and up come together, for 80 ms: a sketch would not see it otherwise', () => {
+    const { board } = mountTracked();
+    const button1 = byId(BOARD_IDS.buttonA);
+    const tap = (): void => {
+      for (const type of ['pointerdown', 'pointerup', 'lostpointercapture', 'pointerleave']) button1.dispatchEvent(pointer(type));
+    };
+    tap();
+    vi.advanceTimersByTime(79);
+    expect(board.buttonA.release).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(board.buttonA.release).toHaveBeenCalledTimes(1);
+    // The next press is not ended by what is left of the tap before it.
+    tap();
+    vi.advanceTimersByTime(50);
+    button1.dispatchEvent(pointer('pointerdown'));
+    vi.advanceTimersByTime(500);
+    expect(board.buttonA.press).toHaveBeenCalledTimes(3);
+    expect(board.buttonA.release).toHaveBeenCalledTimes(1);
+    button1.dispatchEvent(pointer('pointerup'));
+    expect(board.buttonA.release).toHaveBeenCalledTimes(2);
   });
 
   it('works the same from the button that stands above the PCB, whose cap goes down', () => {
@@ -601,6 +632,7 @@ describe('push buttons', () => {
     const caps = [...root.querySelectorAll<HTMLElement>('.z1-cap')];
     expect(caps).toHaveLength(2);
     above.dispatchEvent(pointer('pointerdown'));
+    holdALittle();
     expect(board.buttonB.press).toHaveBeenCalledTimes(1);
     board.buttonB.state.pressed = true;
     view.update();
@@ -616,9 +648,11 @@ describe('push buttons', () => {
     const { board } = mountTracked();
     const button2 = byId(BOARD_IDS.buttonB);
     button2.dispatchEvent(pointer('pointerdown'));
+    holdALittle();
     button2.dispatchEvent(pointer('pointerleave'));
     expect(board.buttonB.release).toHaveBeenCalledTimes(1);
     button2.dispatchEvent(pointer('pointerdown'));
+    holdALittle();
     button2.dispatchEvent(pointer('pointercancel'));
     expect(board.buttonB.press).toHaveBeenCalledTimes(2);
     expect(board.buttonB.release).toHaveBeenCalledTimes(2);
@@ -778,6 +812,39 @@ describe('switches and plug-in headers', () => {
     expect(board.dht.setConnected).toHaveBeenLastCalledWith(false);
     click(BOARD_IDS.dhtHeader);
     expect(board.dht.setConnected).toHaveBeenLastCalledWith(true);
+  });
+
+  it('takes a click whose press and release fall on two sheets of the same control (the browser gives it to neither)', () => {
+    const { board, root } = mountTracked();
+    const world = root.querySelector('.z1-world')!;
+    const onPcb = (id: string): Element => byId(id);
+    const above = (id: string): Element => root.querySelector(`.z1-hit[data-for="${id}"]`)!;
+    const clickAcross = (down: Element, up: Element): void => {
+      down.dispatchEvent(pointer('pointerdown'));
+      up.dispatchEvent(pointer('pointerup'));
+      world.dispatchEvent(new MouseEvent('click', { bubbles: true })); // the nearest element around both
+    };
+    clickAcross(onPcb(BOARD_IDS.potLdrSwitch), above(BOARD_IDS.potLdrSwitch));
+    expect(board.potLdr.setSource.mock.calls).toEqual([['ldr']]);
+    clickAcross(above(BOARD_IDS.servo), onPcb(BOARD_IDS.servo));
+    expect(board.servo.setConnected.mock.calls).toEqual([[false]]);
+    // From one control to another, from or to an empty part of the board: no click on a control.
+    clickAcross(onPcb(BOARD_IDS.potLdrSwitch), above(BOARD_IDS.pot));
+    clickAcross(world, above(BOARD_IDS.servo));
+    clickAcross(above(BOARD_IDS.servo), world);
+    // Let go outside the board: the next click on an empty part has nothing to do with it.
+    above(BOARD_IDS.servo).dispatchEvent(pointer('pointerdown'));
+    world.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(board.potLdr.setSource).toHaveBeenCalledTimes(1);
+    expect(board.servo.setConnected).toHaveBeenCalledTimes(1);
+  });
+
+  it('has the keyboard focus after a click, also on the part above the PCB, so that Space flips it back', () => {
+    const { board, root } = mountTracked();
+    root.querySelector(`.z1-hit[data-for="${BOARD_IDS.potLdrSwitch}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(document.activeElement?.id).toBe(BOARD_IDS.potLdrSwitch);
+    document.activeElement!.dispatchEvent(key('keydown', ' '));
+    expect(board.potLdr.setSource.mock.calls).toEqual([['ldr'], ['pot']]);
   });
 
   it('takes an unplugged module off the board, from its body or from its outline on the PCB', () => {

@@ -10,10 +10,10 @@
  * - A serial port has one owner at a time: an upload borrows it (`lend()`) and gives it back
  *   (`takeBack()`).
  * - A pulled cable is waited for: the line comes back when the board is plugged in again (as a new
- *   port: the browser never revives the old one).
+ *   port: the browser never revives the old one), and never with another board instead.
  */
 import { DEFAULT_TIMING, resetBoard } from './uploader';
-import { realClock, type Clock } from './port';
+import { abortReason, realClock, type Clock } from './port';
 import { BLOCKED_MS, BLOCKED_TEXT, UploadError } from './errors';
 import { BoardPorts, noSerialReason, type NoSerialReason } from './board-ports';
 import { WebSerialUploadPort, type WebSerialPortLike } from './webserial';
@@ -73,6 +73,9 @@ export const NO_SERIAL_TEXT: Record<NoSerialReason, string> = {
 /** After the chooser closed without a board. */
 export const NO_BOARD_CHOSEN = 'No board chosen. Is it not in the list? Check the USB cable; on Windows the board also needs its driver (Upload → My board is not in the list).';
 
+/** After release(). */
+export const LEFT_FREE = 'Not connected: the Arduino IDE can use the board now. Close its Serial Monitor before you connect here again.';
+
 /** The line broke again and again without the cable being pulled. */
 const UNSTABLE = 'The connection to the board keeps breaking. Try another USB cable or port, then connect again.';
 
@@ -112,6 +115,8 @@ export class BoardSerial implements BoardLine {
   /** The open port, and the board it belongs to (kept to open the same one again). */
   private line: WebSerialUploadPort | null = null;
   private board: WebSerialPortLike | null = null;
+  /** The other boards that are plugged in next to it. */
+  private others: WebSerialPortLike[] = [];
   /** Ends the current line, or the current try to open one. */
   private abort: AbortController | null = null;
   /** Opening and closing one after the other: a port must be closed before it opens again. */
@@ -120,7 +125,7 @@ export class BoardSerial implements BoardLine {
   /** Incremented by every request about the line: an answer that comes too late (a chooser) is dropped. */
   private request = 0;
   private watching = false;
-  /** The student pressed Disconnect: nothing connects by itself until they connect again. */
+  /** The student pressed Disconnect, or another program needs the board: nothing connects by itself until they connect again. */
   private declined = false;
   /** The line was up when an upload borrowed the port. */
   private lentLine = false;
@@ -148,7 +153,7 @@ export class BoardSerial implements BoardLine {
     if (this.unsupported) return false;
     const request = ++this.request;
     this.declined = false;
-    let port = options.otherBoard ? null : await this.ports.known();
+    let port = options.otherBoard ? null : await this.ports.known(this.board);
     if (!port) {
       const asked = this.clock.now();
       try {
@@ -171,6 +176,16 @@ export class BoardSerial implements BoardLine {
   disconnect(): Promise<void> {
     this.declined = true;
     return this.end('off');
+  }
+
+  /**
+   * Another program is about to use the board (the Arduino IDE, which cannot open a port this page
+   * holds): the line lets go of it and stays away until Connect, or an upload of a sketch that prints.
+   */
+  release(): void {
+    if (this.state === 'uploading') return;
+    this.declined = true;
+    if (this.state === 'connected' || this.state === 'connecting' || this.state === 'unplugged') void this.end('off', LEFT_FREE);
   }
 
   setBaud(baud: number, settled = true): void {
@@ -265,11 +280,11 @@ export class BoardSerial implements BoardLine {
     await Promise.race([line.close(), this.clock.sleep(CLOSE_MS)]);
   }
 
-  /** The board chosen before, when it is plugged in: no chooser. */
+  /** The board of this line, or the one chosen before, when it is plugged in: no chooser. After a break, only the same board. */
   private async connectKnown(tries: number): Promise<void> {
     if (this.unsupported || this.declined) return;
     const request = ++this.request;
-    const port = await this.ports.known();
+    const port = this.state === 'unplugged' && this.board ? await this.ports.again(this.board, this.others) : await this.ports.known(this.board);
     if (port && request === this.request) await this.open(port, tries);
   }
 
@@ -288,6 +303,8 @@ export class BoardSerial implements BoardLine {
         try {
           line = await WebSerialUploadPort.open(port, this.baud, signal);
           await this.restart(line, signal);
+          await this.noteOthers();
+          if (signal.aborted) throw abortReason(signal);
           this.line = line;
           this.ports.remember(port);
           this.set('connected');
@@ -298,7 +315,7 @@ export class BoardSerial implements BoardLine {
           if (signal.aborted) break;
           if (port.connected === false) {
             // The cable was pulled (during an upload, say): go on with the board's new port, now or once it is there.
-            const again = await this.ports.known();
+            const again = await this.ports.again(port, this.others);
             if (signal.aborted) break;
             if (!again) {
               this.set('unplugged');
@@ -332,7 +349,7 @@ export class BoardSerial implements BoardLine {
   private async listen(line: WebSerialUploadPort, signal: AbortSignal): Promise<void> {
     const decoder = new TextDecoder();
     const since = this.clock.now();
-    line.onUnreadable = () => this.listener?.onText('\uFFFD'); // as the decoder writes bytes that are no text
+    line.onUnreadable = (chars) => this.listener?.onText('\uFFFD'.repeat(chars)); // as the decoder writes bytes that are no text
     try {
       for (;;) {
         const bytes = await line.read(LISTEN_MS, signal);
@@ -352,9 +369,15 @@ export class BoardSerial implements BoardLine {
     }
   }
 
-  /** A board of this page was plugged in. */
+  /** A board of this page was plugged in: the one that is waited for, or another one. */
   private plugged(): Promise<void> {
-    return this.comeBack();
+    return this.state === 'connected' ? this.noteOthers() : this.comeBack();
+  }
+
+  /** Not when the board itself is away: the one that came may be it, and the read loop has not seen the break yet. */
+  private async noteOthers(): Promise<void> {
+    const present = await this.ports.present();
+    if (this.board && present.includes(this.board)) this.others = present.filter((p) => p !== this.board);
   }
 
   /** Open the line again when its board is there: after it was plugged in, or after a break without an unplug. */

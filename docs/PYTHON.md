@@ -2578,7 +2578,7 @@ links); `handinHash()` gives `#python=` for Python hand-ins.
 
 33 examples, not 41 (UX review, R6): the 20 part-by-part examples 40–59 (the same worksheets in
 all three modes; Blocks already ships exactly these 20 plus its own 12 lessons) and 13 lessons.
-Dropped for now: 04 (Adafruit `ColorHSV`/`gamma32`), 05 (`shiftOut`), 10 ≈ 45, 13 ≈ 50, 14 ≈ 57,
+Dropped for now: 04 (it used Adafruit's `ColorHSV`/`gamma32`; it no longer does), 05 (`shiftOut`), 10 ≈ 45, 13 ≈ 50, 14 ≈ 57,
 15 ≈ 52, 30 ≈ 54, 33 (a mix of the others).
 
 Files `src/examples/python/NN_name.py` + `index.ts` (the lessons) and `parts.ts` (examples 40–59,
@@ -2627,7 +2627,7 @@ Serial lines, timings, pins). Every example translates with **no warning**. Impo
 
 `16_serial_echo` has its own behaviour test (its Serial output also contains the echoed input);
 the no-echo / sensor-unplugged branches of 52–58 get their own Python tests (the Arduino twins
-print a value there instead).
+of 52 and 56 print the value `0.0` there instead).
 
 *Rewritten 2026-12-30, with their `.ino` twins: no example defines a function any more (no `def`),
 the steps are written one after the other in the `while True:` loop, and `time.sleep()` does the

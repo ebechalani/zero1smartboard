@@ -10,6 +10,7 @@ import { createMenu, type MenuGroup } from '../src/ui/menu';
 
 afterEach(() => {
   document.body.innerHTML = '';
+  vi.restoreAllMocks();
 });
 
 function mount(): HTMLElement {
@@ -73,6 +74,22 @@ describe('header menu', () => {
     expect(groups.map((g) => g.getAttribute('aria-label'))).toEqual(['Outputs', 'Inputs']);
     expect(groups.map((g) => g.querySelector('.z1-menu-group-title')!.textContent)).toEqual(['Outputs', 'Inputs']);
     expect(groups[0].querySelector('[role="menuitem"]')!.textContent).toBe('Blink');
+  });
+
+  it('keeps the list inside the window, also when its button is near the right edge of a phone', () => {
+    const { menu, container, list } = setup(undefined, true);
+    /** Where the list starts on screen: under the left edge of its button, moved by its own `left`. */
+    const openAt = (button: number, width: number, windowWidth: number): number => {
+      vi.spyOn(container, 'getBoundingClientRect').mockReturnValue({ left: button } as DOMRect);
+      vi.spyOn(list, 'offsetWidth', 'get').mockReturnValue(width);
+      vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(windowWidth);
+      menu.open();
+      menu.close();
+      return button + (parseFloat(list.style.left) || 0);
+    };
+    expect(openAt(216, 193, 390)).toBe(390 - 8 - 193);
+    expect(openAt(122, 193, 390)).toBe(122); // enough room again: back under its button
+    expect(openAt(150, 310, 320)).toBe(8); // as wide as the window: rather cut at the end than at the start
   });
 
   it('opens on click or ArrowDown with the first item focused, and selecting an item closes it', () => {

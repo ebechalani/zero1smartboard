@@ -6,7 +6,8 @@
  * the board is a fake here (tests/board-serial.test.ts checks the real one).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BOARD_TEXT, MAX_LINE_CHARS, createSerialMonitor, usesSerial, type SerialMonitor, type SerialMonitorOptions } from '../src/ui/serial-monitor';
+import { PYTHON_RUN_WORDS } from '../src/ui/modes/python-mode';
+import { BOARD_TEXT, MAX_LINE_CHARS, SKETCH_SERIAL_WORDS, createSerialMonitor, usesSerial, type SerialMonitor, type SerialMonitorOptions } from '../src/ui/serial-monitor';
 import type { BoardLine, BoardLineListener, BoardLineState } from '../src/upload/serial/board-serial';
 
 class FakeLine implements BoardLine {
@@ -191,6 +192,19 @@ describe('connecting the real board', () => {
     expect(role('board-hint').hidden).toBe(true);
   });
 
+  it('the card and the tip about the speed speak of what prints in each mode', () => {
+    line.setBaud(115200);
+    line.become('connected');
+    expect(role('board-hint').textContent).toContain('Serial.begin(115200); in setup(), with the same number as above, and Serial.println(…);');
+    expect(role('garbled').textContent).toBe(SKETCH_SERIAL_WORDS.garbled);
+    monitor.setWords(PYTHON_RUN_WORDS.serial!);
+    expect(role('board-hint').textContent).toContain('must print, for example print("Hello"), and the speed above must be 9600 baud.');
+    expect([role('board-hint').textContent, role('garbled').textContent].join()).not.toContain('Serial.');
+    expect(role('garbled').textContent).toContain('9600 baud');
+    monitor.setWords(SKETCH_SERIAL_WORDS);
+    expect(role('board-hint').textContent).toContain('Serial.begin(115200);');
+  });
+
   it('the way to another board stays when there is text on screen: after a failure and after Disconnect', () => {
     const others = (): HTMLElement[] => Array.from(container.querySelectorAll<HTMLElement>('[data-role="other-board"]')).filter((b) => !b.closest('[hidden]'));
     line.become('connected');
@@ -279,6 +293,27 @@ describe('the speed of the real board', () => {
     show('simulation');
     show('board');
     expect(select.value).toBe('115200');
+  });
+
+  it('follows the program that was written since, when the tab is opened again; a program without a speed changes nothing', () => {
+    monitor.destroy();
+    let baud: number | null = 9600;
+    mount({ programBaud: () => baud });
+    show('board');
+    monitor.setVisible(true);
+    monitor.setVisible(false); // the student writes another program
+    baud = 115200;
+    monitor.setVisible(true);
+    expect(line.calls.slice(-2)).toEqual(['baud:115200?', 'watch:true']); // before it connects
+    baud = null;
+    monitor.setVisible(false);
+    monitor.setVisible(true);
+    expect(line.baud).toBe(115200);
+    line.become('connected');
+    baud = 300;
+    monitor.setVisible(false);
+    monitor.setVisible(true);
+    expect(line.baud).toBe(115200); // a line that is up stays as it is
   });
 
   it('lists an unusual speed too', () => {

@@ -53,22 +53,43 @@ export class BoardPorts {
     return requestBoardPort(this.serial, options.anyPort ? null : UNO_USB_FILTERS);
   }
 
-  /**
-   * The board chosen before, when it is still plugged in: no chooser (and no click) is needed. The
-   * remembered board when it is there, else the only granted port; null when there is none or several.
-   */
-  async known(): Promise<WebSerialPortLike | null> {
-    if (!this.serial) return null;
-    let ports: WebSerialPortLike[];
+  /** The ports this page may use whose board is plugged in. */
+  async present(): Promise<WebSerialPortLike[]> {
     try {
-      ports = (await this.serial.getPorts()).filter((p) => p.connected !== false);
+      return ((await this.serial?.getPorts()) ?? []).filter((p) => p.connected !== false);
     } catch {
-      return null;
+      return [];
     }
+  }
+
+  /**
+   * The board chosen before, when it is still plugged in: no chooser (and no click) is needed.
+   * `prefer` (the board in use) when it is there, else the remembered board, else the only granted
+   * port; null when there is none or several.
+   */
+  async known(prefer: WebSerialPortLike | null = null): Promise<WebSerialPortLike | null> {
+    const ports = await this.present();
+    if (prefer && ports.includes(prefer)) return prefer;
     const last = readLastPort(this.storage);
     const same = last ? ports.filter((p) => sameUsbIds(p.getInfo?.(), last)) : [];
     if (same.length === 1) return same[0]!;
     return ports.length === 1 ? ports[0]! : null;
+  }
+
+  /**
+   * The board of `port` after a break: that port when it is still there, else the one with the same
+   * USB ids that came since (a board that is plugged in again gets a new port). `others`: the ports
+   * that were there next to it, which are other boards. Null while it is not back.
+   */
+  async again(port: WebSerialPortLike, others: readonly WebSerialPortLike[]): Promise<WebSerialPortLike | null> {
+    const ports = await this.present();
+    if (ports.includes(port)) return port;
+    const ids = port.getInfo?.();
+    const back = ports.filter((p) => {
+      const info = p.getInfo?.();
+      return !others.includes(p) && info?.usbVendorId === ids?.usbVendorId && info?.usbProductId === ids?.usbProductId;
+    });
+    return back.length === 1 ? back[0]! : null;
   }
 
   /** known() prefers this board from now on. */

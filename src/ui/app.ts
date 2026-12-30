@@ -38,7 +38,7 @@ import { STUDENT_ERROR_TEXT } from '../classroom/errors';
 import { currentStudentName } from '../classroom/session-store';
 import { classFromHash, pythonFromHash } from '../share-link';
 import { placeholderErrorCount } from '../sketch/placeholder';
-import { BoardPorts, BoardSerial, installUploadButton, type InstalledUploadButton, type UploadMonitor, type UploadPayload } from '../upload';
+import { BoardPorts, BoardSerial, DEFAULT_BAUD, installUploadButton, type InstalledUploadButton, type UploadMonitor, type UploadPayload } from '../upload';
 import { CodeMode } from './modes/code-mode';
 import { BlocksMode } from './modes/blocks-mode';
 import { PythonMode } from './modes/python-mode';
@@ -533,7 +533,7 @@ export class App {
     this.clock.reset();
     this.board.reset();
     if (this.serialMonitor.getText().length > 0) this.serialMonitor.addDivider('sketch restarted');
-    this.serialMonitor.setBaud(detectBaud(code));
+    this.serialMonitor.setBaud(detectBaud(code) ?? DEFAULT_BAUD);
 
     // Python: runtime lines are Python lines, in Python words.
     const { composeLineMap, pythonize } = prepared;
@@ -1043,6 +1043,7 @@ export class App {
   private openInIde(): void {
     const work = this.boardWork();
     if (!work) return;
+    this.boardSerial?.release(); // the IDE uploads next: it cannot open a port the Serial Monitor holds
     this.ideDialog.open({ code: work.sketch, kind: work.kind, note: this.mode.mirror?.ideNote });
   }
 
@@ -1087,7 +1088,7 @@ export class App {
       takeBack: (port, payload) => {
         const prints = port !== null && payload.prints === true;
         if (prints) this.serialMonitor.showSource('board'); // first: a visible monitor connects at once
-        line.takeBack(port && { port, baud: prints ? detectBaud(payload.code) : null });
+        line.takeBack(port && { port, baud: prints ? (detectBaud(payload.code) ?? line.baud) : null });
       },
       open: () => {
         this.serialMonitor.showSource('board');

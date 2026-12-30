@@ -595,8 +595,8 @@ input::placeholder {
 }
 
 /* ----------------------------------------------------------------- board */
-/* board-svg.ts draws the board on sheets, board-scene.ts turns them. The stage is the size
-   container: 1 board unit = 0.1cqw, so the parts keep their proportions at every width. */
+/* board-svg.ts draws the board on sheets, board-scene.ts turns them. All sizes are in board
+   units: --u is one thousandth of the width of the stage, so the parts keep their proportions. */
 
 .z1-board {
   position: relative;
@@ -659,10 +659,11 @@ body[data-running='true'] .z1-board::before {
 
 .z1-scene {
   container-type: inline-size;
+  --u: 0.1cqw; /* board-scene.ts sets it in pixels in browsers without container units */
 }
 /* The same numbers as CAMERA in board-scene.ts, which keeps the turned board inside the stage. */
 .z1-camera {
-  perspective: 280cqw;
+  perspective: calc(2800 * var(--u));
   perspective-origin: 50% 20%;
 }
 .z1-world {
@@ -695,9 +696,9 @@ body[data-running='true'] .z1-board::before {
 }
 /* A sheet covers the area --x, --y, --w, --h of the board at the height --z, all in board units. */
 .z1-level {
-  width: calc(var(--w) * 0.1cqw);
-  height: calc(var(--h) * 0.1cqw);
-  transform: translate3d(calc(var(--x) * 0.1cqw), calc(var(--y) * 0.1cqw), calc(var(--z) * 0.1cqw));
+  width: calc(var(--w) * var(--u));
+  height: calc(var(--h) * var(--u));
+  transform: translate3d(calc(var(--x) * var(--u)), calc(var(--y) * var(--u)), calc(var(--z) * var(--u)));
   overflow: visible;
   pointer-events: none;
 }
@@ -709,9 +710,9 @@ body[data-running='true'] .z1-board::before {
   transform: scale(0.5);
 }
 .z1-face {
-  width: calc(var(--w) * 0.2cqw);
-  height: calc(var(--h) * 0.2cqw);
-  transform: translate3d(calc(var(--x) * 0.1cqw), calc(var(--y) * 0.1cqw), calc(var(--z) * 0.1cqw)) scale(0.5);
+  width: calc(var(--w) * 2 * var(--u));
+  height: calc(var(--h) * 2 * var(--u));
+  transform: translate3d(calc(var(--x) * var(--u)), calc(var(--y) * var(--u)), calc(var(--z) * var(--u))) scale(0.5);
 }
 .z1-cap,
 .z1-pcb-edge,
@@ -722,17 +723,17 @@ body[data-running='true'] .z1-board::before {
 /* The thickness of the PCB: the same outline a few times below it. */
 .z1-pcb-edge {
   inset: 0.6% 0.3%;
-  border-radius: 2cqw;
+  border-radius: calc(20 * var(--u));
   background: linear-gradient(90deg, #2a1552, #3c2173 40%, #1f0f40);
-  transform: translateZ(calc(var(--z) * 0.1cqw));
+  transform: translateZ(calc(var(--z) * var(--u)));
 }
 /* Its shadow on the table. */
 .z1-ground {
   inset: 14% 6% 4%;
-  border-radius: 4cqw;
+  border-radius: calc(40 * var(--u));
   background: rgba(44, 20, 100, 0.45);
-  box-shadow: 0 0 5cqw 4cqw rgba(44, 20, 100, 0.45);
-  transform: translateZ(-7cqw);
+  box-shadow: 0 0 calc(50 * var(--u)) calc(40 * var(--u)) rgba(44, 20, 100, 0.45);
+  transform: translateZ(calc(-70 * var(--u)));
 }
 .z1-shadows {
   opacity: 0.62;
@@ -768,7 +769,7 @@ body[data-running='true'] .z1-board::before {
   pointer-events: none;
 }
 .z1-cap.is-down {
-  transform: translateZ(-0.7cqw);
+  transform: translateZ(calc(-7 * var(--u)));
 }
 .z1-button-cap .z1-button-face-down,
 .z1-button-cap.z1-pressed .z1-button-face {
@@ -805,10 +806,10 @@ body[data-running='true'] .z1-board::before {
   will-change: auto;
 }
 .z1-board[data-view='flat'] .z1-level {
-  top: calc(var(--y) * 0.1cqw);
-  left: calc(var(--x) * 0.1cqw);
-  width: calc(var(--w) * 0.1cqw);
-  height: calc(var(--h) * 0.1cqw);
+  top: calc(var(--y) * var(--u));
+  left: calc(var(--x) * var(--u));
+  width: calc(var(--w) * var(--u));
+  height: calc(var(--h) * var(--u));
   transform: none;
   will-change: auto;
 }

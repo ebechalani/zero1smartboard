@@ -42,7 +42,10 @@ const TURN_LIMIT = { x: [0, 60], y: [-55, 55] } as const;
 const TURN_DEG_PER_PX = 0.32;
 /** A press that moves less than this is a click. */
 const DRAG_START_PX = 4;
-/** Following the mouse stops for good when most of this many frames took longer than `SLOW_FRAME_MS`. */
+/**
+ * Following the mouse stops for good when most of this many frames took longer than `SLOW_FRAME_MS`. The board then
+ * stays as it is until the mouse leaves: going back at once would take a control away from under the mouse.
+ */
 const FRAMES_MEASURED = 24;
 const SLOW_FRAME_MS = 50;
 
@@ -52,6 +55,8 @@ const SLOW_FRAME_MS = 50;
  */
 const CAMERA = { distance: 280, originY: -15 } as const;
 const BOARD_HALF = { x: 50, y: 25 } as const;
+/** The width of the board and of the stage, in board units. */
+const BOARD_WIDTH = 1000;
 const REACH = { x: 50, y: 25.5 } as const;
 /** What a press never turns the board from: the controls on the board and the buttons of the view. */
 const CONTROLS = '.z1-click, .z1-hit, button';
@@ -79,6 +84,7 @@ export function createBoardScene(container: HTMLElement, markup: string, { persi
     <div class="z1-scene"><div class="z1-camera"><div class="z1-world"><div class="z1-ground"></div>${markup}</div></div></div>`;
   const find = <T extends HTMLElement>(selector: string): T => container.querySelector<T>(selector)!;
   const world = find('.z1-world');
+  const stage = find('.z1-scene');
   const button3d = find<HTMLButtonElement>('[data-role="view-3d"]');
   const buttonFlat = find<HTMLButtonElement>('[data-role="view-flat"]');
   const buttonReset = find<HTMLButtonElement>('[data-role="view-reset"]');
@@ -125,10 +131,6 @@ export function createBoardScene(container: HTMLElement, markup: string, { persi
     if (frameTimes.length === FRAMES_MEASURED) {
       tooSlow = frameTimes.sort((a, b) => a - b)[FRAMES_MEASURED / 2]! > SLOW_FRAME_MS;
       frameTimes = [];
-      if (tooSlow) {
-        lean = { x: 0, y: 0 };
-        leaning = true;
-      }
     }
     if (!leaning) return;
     leaning = false;
@@ -214,12 +216,22 @@ export function createBoardScene(container: HTMLElement, markup: string, { persi
     ['dblclick', onDoubleClick],
   ];
   for (const [type, handler] of listeners) container.addEventListener(type, handler as EventListener);
+  // The board unit of style.css is made of container units, which came with Safari 16 (2022) and Chrome 105. The
+  // tablets of a school can be older: without the unit, no sheet has a size or a place.
+  let sizes: ResizeObserver | null = null;
+  if (typeof CSS === 'object' && !CSS.supports('width', '1cqw')) {
+    const measure = (): void => stage.style.setProperty('--u', `${stage.clientWidth / BOARD_WIDTH}px`);
+    sizes = new ResizeObserver(measure);
+    sizes.observe(stage);
+    measure();
+  }
   show();
 
   return {
     world,
     destroy() {
       cancelAnimationFrame(frame);
+      sizes?.disconnect();
       for (const [type, handler] of listeners) container.removeEventListener(type, handler as EventListener);
       container.classList.remove('is-turning');
       delete container.dataset.view;

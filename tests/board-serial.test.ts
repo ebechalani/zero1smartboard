@@ -7,7 +7,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BoardPorts, LAST_PORT_KEY, noSerialReason, type PortStorage } from '../src/upload/serial/board-ports';
-import { BoardSerial, NO_BOARD_CHOSEN, NO_SERIAL_TEXT, type BoardSerialOptions } from '../src/upload/serial/board-serial';
+import { BoardSerial, LEFT_FREE, NO_BOARD_CHOSEN, NO_SERIAL_TEXT, type BoardSerialOptions } from '../src/upload/serial/board-serial';
 import { BLOCKED_TEXT } from '../src/upload/serial/errors';
 import type { WebSerialLike } from '../src/upload/serial/webserial';
 import { FakeBoardPort, FakeSerial } from './fakes/upload/fake-serial';
@@ -282,6 +282,53 @@ describe('reading and writing', () => {
     await pass(1);
     expect(text()).toBe('ab\uFFFD\uFFFDcd');
   });
+
+  it('nothing but breaks counts as unreadable too: a line that is much too fast sees nothing else', async () => {
+    const { port, text } = await connected();
+    const breaks = async (n: number): Promise<void> => {
+      for (let i = 0; i < n; i++) {
+        port.garble('BreakError');
+        await pass(1);
+      }
+    };
+    await breaks(3);
+    expect(text()).toBe(''); // a loose plug, say
+    await breaks(3);
+    expect(text()).toBe('\uFFFD'.repeat(24)); // the browser makes one or two out of a line of text: the tip must not take 24 lines
+    port.print('ab');
+    await pass(1);
+    await breaks(3); // among readable text they mean nothing again
+    expect(text()).toBe('\uFFFD'.repeat(24) + 'ab');
+  });
+
+  it('release() leaves the board to another program until Connect, or an upload of a sketch that prints', async () => {
+    const { serial, port, line } = await connected();
+    line.release();
+    await pass(10);
+    expect([line.state, line.problem, port.open_]).toEqual(['off', LEFT_FREE, false]);
+    line.watch(false);
+    line.watch(true);
+    const again = serial.plugIn(port);
+    await pass(3000);
+    expect([line.state, again.opens.length]).toEqual(['off', 0]);
+    void line.connect();
+    await pass(1000);
+    expect([line.state, line.problem, serial.choosers]).toEqual(['connected', '', 0]);
+
+    again.break();
+    await pass(1000);
+    expect(line.state).toBe('unplugged');
+    line.release(); // a board that is plugged in for the other program is left alone too
+    const third = serial.plugIn(again);
+    await pass(3000);
+    expect([line.state, third.opens.length]).toEqual(['off', 0]);
+    await line.lend();
+    line.release(); // an upload is under way: it has the port
+    expect(line.state).toBe('uploading');
+    line.takeBack({ port: third, baud: 9600 });
+    await pass(1000);
+    expect([line.state, third.open_]).toEqual(['connected', true]);
+  });
 });
 
 describe('the cable', () => {
@@ -343,6 +390,50 @@ describe('the cable', () => {
     expect(states).toEqual(['connecting', 'connected', 'uploading', 'connecting', 'connected']);
   });
 
+  const CH340 = { usbVendorId: 0x1a86, usbProductId: 0x7523 };
+  it.each([
+    ['the same kind', undefined],
+    ['another kind', CH340],
+  ])('waits for its own board while another one (%s) is plugged in', async (_, ids) => {
+    const { serial, port: mine, line, storage } = rig();
+    const other = new FakeBoardPort(ids);
+    serial.granted.push(other);
+    void line.connect({ otherBoard: true }); // `mine` is chosen
+    await pass(6000);
+    const remembered = storage.map.get(LAST_PORT_KEY);
+    mine.break();
+    await pass(5000);
+    serial.plugIn(new FakeBoardPort(CH340)); // a third one, never allowed on this page, is plugged in
+    await pass(5000);
+    expect([line.state, other.opens.length]).toEqual(['unplugged', 0]);
+    const again = serial.plugIn(mine);
+    await pass(3000);
+    expect([line.state, again.open_, other.opens.length]).toEqual(['connected', true, 0]);
+    expect(storage.map.get(LAST_PORT_KEY)).toBe(remembered);
+  });
+
+  it('knows a board that is plugged in next to its own later on', async () => {
+    const { serial, port: mine, line } = rig({ granted: true });
+    const away = new FakeBoardPort();
+    away.connected = false; // allowed before, but not plugged in now
+    serial.granted.push(away);
+    line.watch(true);
+    await pass(1000);
+    const other = serial.plugIn(away);
+    await pass(1000);
+    mine.break();
+    await pass(5000);
+    expect([line.state, other.opens.length]).toEqual(['unplugged', 0]);
+    const again = serial.plugIn(mine);
+    await pass(3000);
+    expect([line.state, again.open_, other.opens.length]).toEqual(['connected', true, 0]);
+    again.break();
+    const third = serial.plugIn(again); // so fast that the line has not seen the break yet: still its own board
+    expect(line.state).toBe('connected');
+    await pass(3000);
+    expect([line.state, third.open_, other.opens.length]).toEqual(['connected', true, 0]);
+  });
+
   it('a connection that keeps breaking stops with a message instead of trying forever', async () => {
     const { port, line } = rig({ granted: true });
     line.watch(true);
@@ -380,6 +471,21 @@ describe('an upload borrows the port', () => {
     line.watch(true);
     await pass(1000);
     expect([line.state, port.opens[0]]).toEqual(['connected', 19200]);
+  });
+
+  it('with two boards of the same kind, the Serial Monitor reads the one that was just uploaded to', async () => {
+    const { serial, port, line } = rig({ granted: true });
+    const other = new FakeBoardPort();
+    serial.granted.unshift(other);
+    await line.lend();
+    line.takeBack({ port, baud: 9600 });
+    line.watch(true);
+    await pass(1000);
+    expect([line.state, port.open_, other.opens.length, serial.choosers]).toEqual(['connected', true, 0, 0]);
+    await line.disconnect();
+    void line.connect();
+    await pass(1000);
+    expect([line.state, port.open_, other.opens.length, serial.choosers]).toEqual(['connected', true, 0, 0]);
   });
 
   it('a sketch that does not print: no line, so the board is not restarted for nothing', async () => {

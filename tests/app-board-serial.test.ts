@@ -142,6 +142,21 @@ describe('the Serial Monitor tab with a real board', () => {
     expect(boardText()).toContain('Pot: 1');
   });
 
+  it('"Arduino IDE" lets go of the board: the IDE cannot upload to a port this page holds', async () => {
+    start();
+    await openRealBoard();
+    slot('tab-code').click();
+    slot('ide').click();
+    await vi.waitFor(() => expect(port.open_).toBe(false));
+    root.querySelector<HTMLDialogElement>('dialog.z1-ide')!.close();
+    slot('tab-serial').click();
+    await settle();
+    expect(line()).toBe('off');
+    expect(role('link-text').textContent).toContain('the Arduino IDE can use the board now');
+    role('link-action').click();
+    await vi.waitFor(() => expect(line()).toBe('connected'));
+  });
+
   it('typed text goes to the real board', async () => {
     start(SILENT);
     await openRealBoard();

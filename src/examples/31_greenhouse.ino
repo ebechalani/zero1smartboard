@@ -53,51 +53,50 @@ void loop() {
   float temperature = dht.readTemperature();
   float humidity = dht.readHumidity();
 
-  // --- 2. Inform: row 1 of the LCD and Serial, for example T:24.0C H:55% ---
   lcd.clear();
-  lcd.print("T:");
-  lcd.print(temperature, 1);
-  lcd.print("C H:");
-  lcd.print(humidity, 0);
-  lcd.print("%");
-
-  Serial.print("T=");
-  Serial.print(temperature, 1);
-  Serial.print("C  H=");
-  Serial.print(humidity, 0);
-  Serial.print("%  ");
-
-  // --- 3. Decide and act: row 2 of the LCD, the fan and the alarm ---
-  if (isnan(temperature)) {              // no answer from the sensor
+  if (isnan(temperature)) {    // no answer from the sensor
     digitalWrite(FAN_PIN, LOW);
-    lcd.clear();
     lcd.print("Sensor error!");
     lcd.setCursor(0, 1);
     lcd.print("Check the DHT22");
     Serial.println("Sensor error: no answer from the DHT22");
     delay(2000);
-  } else if (temperature > 35) {         // too hot: fan and alarm
-    digitalWrite(FAN_PIN, HIGH);
+  } else {
+    // --- 2. Inform: row 1 of the LCD and Serial, for example T:24.0C H:55% ---
+    lcd.print("T:");
+    lcd.print(temperature, 1);
+    lcd.print("C H:");
+    lcd.print(humidity, 0);
+    lcd.print("%");
     lcd.setCursor(0, 1);
-    lcd.print("TOO HOT! Fan ON");
-    Serial.println("fan=ON  ALARM");
-    for (int i = 0; i < 4; i++) {        // the red LED blinks 4 times: 2 s
-      digitalWrite(LED_RED, HIGH);
-      delay(250);
-      digitalWrite(LED_RED, LOW);
-      delay(250);
+
+    Serial.print("T=");
+    Serial.print(temperature, 1);
+    Serial.print("C  H=");
+    Serial.print(humidity, 0);
+    Serial.print("%  ");
+
+    // --- 3. Decide and act: row 2 of the LCD, the fan and the alarm ---
+    if (temperature > 35) {                // too hot: fan and alarm
+      digitalWrite(FAN_PIN, HIGH);
+      lcd.print("TOO HOT! Fan ON");
+      Serial.println("fan=ON  ALARM");
+      for (int i = 0; i < 4; i++) {        // the red LED blinks 4 times: 2 s
+        digitalWrite(LED_RED, HIGH);
+        delay(250);
+        digitalWrite(LED_RED, LOW);
+        delay(250);
+      }
+    } else if (temperature > 28) {         // warm: fan
+      digitalWrite(FAN_PIN, HIGH);
+      lcd.print("Warm: fan ON");
+      Serial.println("fan=ON");
+      delay(2000);
+    } else {                               // all is well
+      digitalWrite(FAN_PIN, LOW);
+      lcd.print("OK: fan OFF");
+      Serial.println("fan=OFF");
+      delay(2000);
     }
-  } else if (temperature > 28) {         // warm: fan
-    digitalWrite(FAN_PIN, HIGH);
-    lcd.setCursor(0, 1);
-    lcd.print("Warm: fan ON");
-    Serial.println("fan=ON");
-    delay(2000);
-  } else {                               // all is well
-    digitalWrite(FAN_PIN, LOW);
-    lcd.setCursor(0, 1);
-    lcd.print("OK: fan OFF");
-    Serial.println("fan=OFF");
-    delay(2000);
   }
 }

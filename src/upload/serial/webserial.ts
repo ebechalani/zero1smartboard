@@ -114,10 +114,22 @@ export function mapOpenError(e: unknown): UploadError {
  */
 const lateOpens = new WeakMap<WebSerialPortLike, Promise<unknown>>();
 
+/** So many breaks in a row mean nothing: a board that is plugged in or starts again. */
+const QUIET_BREAKS = 3;
+/** Each one after those stands for some characters: the browser makes one or two out of a whole line of text. */
+const CHARS_PER_BREAK = 8;
+
 /** UploadPort over a Web Serial SerialPort. Owns the port while open. */
 export class WebSerialUploadPort implements UploadPort {
-  /** Called when the browser reports a framing or parity error: something came in, mostly at the wrong speed. */
-  onUnreadable: (() => void) | null = null;
+  /**
+   * Called with a number of characters when the browser reports a framing or parity error: something
+   * came in, mostly at the wrong speed. Breaks (the line stays low for longer than a character) count
+   * too once there is nothing but breaks: a line that is much too fast, such as 115200 for a sketch
+   * that prints at 9600, takes every low bit for one.
+   */
+  onUnreadable: ((chars: number) => void) | null = null;
+  /** Breaks since the last byte. */
+  private breaks = 0;
   private queue: Uint8Array[] = [];
   private waiter: (() => void) | null = null;
   private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
@@ -189,15 +201,17 @@ export class WebSerialUploadPort implements UploadPort {
           const { value, done } = await reader.read();
           if (done) break;
           if (value && value.length) {
+            this.breaks = 0;
             this.queue.push(value);
             this.wake();
           }
         }
       } catch (e) {
         const name = (e as { name?: string })?.name;
-        const unreadable = name === 'FramingError' || name === 'ParityError';
-        if (unreadable) this.onUnreadable?.();
-        else if (name !== 'BreakError' && name !== 'BufferOverrunError') this.fatal = e;
+        if (name === 'FramingError' || name === 'ParityError') this.onUnreadable?.(1);
+        else if (name === 'BreakError') {
+          if (++this.breaks > QUIET_BREAKS) this.onUnreadable?.(CHARS_PER_BREAK);
+        } else if (name !== 'BufferOverrunError') this.fatal = e;
       } finally {
         try {
           reader.releaseLock();

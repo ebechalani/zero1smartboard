@@ -296,12 +296,21 @@ Rules:
   also while another tab is shown, until **Disconnect**, an upload or the end of the
   page. After **Disconnect** nothing connects by itself until Connect, or an upload
   of a sketch that prints.
+- **The Arduino IDE.** It cannot open a port the page holds, so its button in the
+  header disconnects like **Disconnect** (`BoardSerial.release()`), and the row says
+  that the IDE can use the board now.
 - **Another board.** While nothing is connected, the row offers **Choose another
-  board…**, which always brings the chooser.
-- **Speed.** It starts with the number in the program's `Serial.begin(…)` and can be
-  changed; an upload sets it to the uploaded sketch's. The wrong speed shows
-  unreadable characters (`\uFFFD`); on some systems the browser reports framing or
-  parity errors instead, which count the same. With a quarter or more of them, a line
+  board…**, which always brings the chooser. With several boards plugged in, the
+  monitor stays with its own: the one it read last, or the one of the last upload.
+- **Speed.** It starts with the number in the program's `Serial.begin(…)`, looked up
+  each time the real board's output comes on screen, and can be changed; an upload
+  sets it to the uploaded sketch's. `detectBaud()` skips comments and other objects'
+  `begin()` and knows constants (`#define BAUD 115200`); when it finds no number, the
+  speed stays as it is. The wrong speed shows unreadable characters (`\uFFFD`). On
+  some systems the browser reports framing or parity errors instead, or nothing but
+  breaks when the line is much faster than the sketch (115200 for 9600). They count the
+  same; breaks from the fourth in a row, as eight characters each, because the browser
+  makes one or two out of a whole line of text. With a quarter or more of them, a line
   says to set the speed to the sketch's.
 - **Upload.** A serial port has one owner at a time. The dialog borrows the port
   (`UploadMonitor.lend()`) and gives it back in every case (`takeBack()`); after a
@@ -310,11 +319,12 @@ Rules:
 - **Run** is the simulation: the monitor turns to it, unless the tab is open and shows
   the connected board.
 - **The cable.** When it is pulled, the output says so, and the line comes back when
-  the board is plugged in again, also when it was pulled during an upload. Chrome
-  hands out a new port object then, and on macOS, Linux and ChromeOS it forgets a
-  board whose USB chip has no serial number (most CH340): the row then asks to
-  connect it again. A connection that breaks three times within seconds stops with a
-  message.
+  the board is plugged in again, also when it was pulled during an upload, and never
+  with another board that is plugged in too. Chrome hands out a new port object then
+  (`BoardPorts.again()` knows it by its USB ids), and on macOS, Linux and ChromeOS it
+  forgets a board whose USB chip has no serial number (most CH340): the row then asks
+  to connect it again. A connection that breaks three times within seconds stops with
+  a message.
 - **A port that hangs.** Closing waits 3 seconds at most, so that an upload can go on.
   An `open()` that was given up is waited for before the next one: Chrome refuses a
   second `open()` while the first is under way.

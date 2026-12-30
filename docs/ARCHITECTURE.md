@@ -508,8 +508,10 @@ UNO reference; a few specifics:
   (`ctx.console`) if the pin was never set to OUTPUT: "digitalWrite(pin) but pinMode(pin, OUTPUT) was never called".
 - `delay(ms)`: `await clock.sleep(ms, signal)` then `throwIfStopped()`. The
   decimal part is dropped like the `unsigned long` parameter does
-  (`delay(497.4)` waits 497 ms); clamp negative to 0. `delayMicroseconds(us)`:
-  sleep(trunc(us)/1000).
+  (`delay(497.4)` waits 497 ms); clamp negative to 0. What a delay of up to 50 ms
+  overslept (a timer waits until the page has drawn its frame) is taken off the next
+  one, so that a loop of `delay(15)` keeps its speed on a slow computer; longer
+  delays always last their full time. `delayMicroseconds(us)`: sleep(trunc(us)/1000).
 - `millis()` = `Math.floor(clock.now())`, `micros()` = `clock.micros()` (both wrapped `__u32`).
 - `tone(pin, freq, duration?)`: board.tone; if duration given, schedule
   `noTone(pin)` after `duration` ms via `clock.sleep` (do not await it; cancel
@@ -874,11 +876,18 @@ export function createBoardScene(container: HTMLElement, markup: string, options
   (`--z`, 3 units apart) and turns one element, `.z1-world`. Each sheet is only as
   large as its part (`Area`): with sheets across the whole board, a computer without
   a graphics card moved a hundred times the pixels (3 frames per second instead of 25).
+  Every length of the scene is in board units, `calc(n * var(--u))`: `--u` is a
+  thousandth of the stage's width, `0.1cqw`, which `board-scene.ts` sets in pixels
+  where the browser has no container units (Safari 15).
 - What a mouse can hit above the PCB carries `data-for="<id of the control>"` and
   acts for that control (`hitFor`); a part that turns or slides together with
   another has `data-with`; the sheets of a module that can be unplugged have
   `data-plug`, hidden while `.z1-world` has `data-servo="off"` (or `ultrasonic`,
   `dht`): its dashed outline on the PCB remains.
+- When the hand moves by a pixel, a press and its release can fall on two sheets of
+  the same control; the browser then gives the click to neither, but to `.z1-world`.
+  `board-view.ts` hands it to that control. A clicked switch also takes the keyboard
+  focus: the sheet above the PCB, which was clicked, cannot have it.
 - `board-scene.ts` holds the stack: leaning back 24° at rest, a few degrees after the
   mouse, turned by dragging an empty part (a press on a control never turns it),
   **Reset view** or a double-click puts it back. The board is made smaller as it turns
@@ -888,7 +897,7 @@ export function createBoardScene(container: HTMLElement, markup: string, options
   the review frame: `persist: false`, no storage at all). The board keeps still while
   the mouse is on a control (it would slip away from under it) and for people who
   asked for less motion; it stops following for good when most of 24 frames took
-  more than 50 ms.
+  more than 50 ms (and goes back to rest when the mouse leaves, not under it).
 - A finger that scrolls the page over the board does not turn it (`pointercancel`
   puts it back). Controls have `touch-action: none` and `display: block`, without
   which it does nothing on an SVG group.
@@ -909,8 +918,9 @@ export function createBoardScene(container: HTMLElement, markup: string, options
   the sketch is running (pass a `running` flag through `board`? no — read
   `document.body.dataset.running`, set by the app), UNO section.
 - Interactions (pointer + keyboard): Button 1/2 (`pointerdown` → `press()`,
-  `pointerup/leave/cancel` → `release()`; keys `1`/`2` while the board has
-  focus or globally when no input is focused), potentiometer knob (drag
+  `pointerup/leave/cancel` → `release()`, 80 ms after the press at the earliest: a
+  tap on a touchpad sends both at once, and no sketch would see it; keys `1`/`2`
+  while the board has focus or globally when no input is focused), potentiometer knob (drag
   vertically or horizontally, wheel; ±1023 range; calls `setPot`), POT/LDR
   switch (click toggles `setSource`), Backlight switch (click →
   `setBacklightSwitch`), clicking the LDR opens nothing (light lives in the
@@ -1184,7 +1194,8 @@ export interface Example { id: string; title: string; group: string; description
 export const EXAMPLES: Example[];
 ```
 (`source` imported with `?raw`). Groups & sketches (write them in the style a
-teacher would show a beginner: comments, constants for pins, small functions):
+teacher would show a beginner: comments, constants for pins, and only `setup()`
+and `loop()`, no other function; tests/examples.test.ts checks it):
 
 1. **Outputs** — `01_blink_red.ino` (red LED on A1 blinks 1 Hz);
    `02_traffic_lights.ino` (red/green alternate + built-in L);
@@ -1448,7 +1459,7 @@ normalize → tokenize (tokens.ts) → parse (parser.ts, ast.ts)   syntax errors
   chunk carries it, the other 32 are a lazy chunk of their own (`src/ui/python-examples-chunk.ts`). Each has the id, title and group of its `.ino` twin, a
   module docstring with the twin's four header sections in Python words, the twin's behaviour,
   and translates with no warning. The sensor examples 52–58 catch `OSError` (no echo, DHT22
-  unplugged) where their twins print a value; those branches have Python-only tests.
+  unplugged) where the twins of 52 and 56 print `0.0`; those branches have Python-only tests.
 - **Tests.** `python-tokens`, `python-parser`, `python-resolve`, `python-flow`, `python-kinds`,
   `python-errors` (the §5 table and its meta-tests), `python-api`, `python-reserved`,
   `python-emit` (goldens `tests/fixtures/python/<case>.py` → `<case>.ino`, `UPDATE_GOLDEN=1`

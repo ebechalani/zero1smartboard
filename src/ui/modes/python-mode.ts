@@ -65,6 +65,8 @@ export const PYTHON_RUN_WORDS: RunWords = {
   newlineOnly: "Python's input() reads one line: the Serial Monitor sends Newline",
   serial: {
     hint: ['Nothing printed yet. Use ', { code: 'print("Hello")' }, ' in your program to see text here.'],
+    boardHint: () => ['The program on the board must print, for example ', { code: 'print("Hello")' }, ', and the speed above must be 9600 baud.'],
+    garbled: 'Unreadable characters? Set the speed above to 9600 baud: Python programs print at that speed.',
     placeholder: 'Type text to send to your program and press Enter',
     inputLabel: 'Text to send to your program',
     sendLabel: 'Send text to your program',

@@ -119,7 +119,7 @@ of the board, that can be used in any order.
 | # | File | What it teaches | Expected behaviour |
 |---|------|-----------------|--------------------|
 | 52 | `52_ultrasonic_serial.ino` | TRIG pulse, `pulseIn()`, cm formula | Every 500 ms `Distance: 49.7 cm` (50 cm obstacle). |
-| 53 | `53_ultrasonic_red_green.ino` | Threshold on a measurement, two LEDs | Every 500 ms `Distance: 49.7 cm -> free` + green LED at 10 cm or more; `-> too close!` + red LED under 10 cm. |
+| 53 | `53_ultrasonic_red_green.ino` | Threshold on a measurement, two LEDs | Every 500 ms `Distance: 49.7 cm -> free` + green LED at 10 cm or more; `-> too close!` + red LED under 10 cm; `No echo` and both LEDs off without a measurement. |
 | 54 | `54_ultrasonic_beep_rate.ino` | Measurement as a number: 10 ms per cm, `constrain()` | 50 ms beeps; pause = distance × 10 ms kept between 50 and 1000 ms: `Distance: 49.7 cm -> pause 497 ms`; `No echo` when unplugged. |
 
 ## Servo Motor

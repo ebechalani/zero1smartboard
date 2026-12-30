@@ -47,13 +47,20 @@ const GARBLED_SHARE = 0.25;
 /** Whose output is shown. */
 export type SerialSource = 'simulation' | 'board';
 
+/** A hint: text, with `{ code }` parts shown as code. */
+type HintWords = readonly (string | { code: string })[];
+
 /**
  * The texts that name what prints and what reads the typed text: the sketch (Code and Blocks
  * mode), the program (Python mode, docs/PYTHON.md §7.9).
  */
 export interface SerialWords {
-  /** The hint while nothing is printed; `{ code }` parts are shown as code. */
-  hint: readonly (string | { code: string })[];
+  /** The hint while nothing is printed. */
+  hint: HintWords;
+  /** The real board is connected at this speed and silent: what makes it print. */
+  boardHint(baud: number): HintWords;
+  /** The tip under unreadable characters: which speed is the right one. */
+  garbled: string;
   /** The send box's placeholder and `aria-label`. */
   placeholder: string;
   inputLabel: string;
@@ -64,6 +71,16 @@ export interface SerialWords {
 /** Code and Blocks mode: the Arduino sketch prints and reads. */
 export const SKETCH_SERIAL_WORDS: SerialWords = {
   hint: ['Nothing printed yet. Put ', { code: 'Serial.begin(9600);' }, ' in ', { code: 'setup()' }, ' and use ', { code: 'Serial.println("Hello");' }, ' to see text here.'],
+  boardHint: (baud) => [
+    'The sketch on the board must print: ',
+    { code: `Serial.begin(${baud});` },
+    ' in ',
+    { code: 'setup()' },
+    ', with the same number as above, and ',
+    { code: 'Serial.println(…);' },
+    '.',
+  ],
+  garbled: 'Unreadable characters? Set the speed above to the number in Serial.begin(…) of the sketch on the board.',
   placeholder: 'Type text to send to the sketch and press Enter',
   inputLabel: 'Text to send to the sketch',
   sendLabel: 'Send text to the sketch',
@@ -90,7 +107,6 @@ export const BOARD_TEXT = {
   disconnectTitle: 'Lets go of the board, so that another program, such as the Arduino IDE, can use it',
   cancel: 'Cancel',
   other: 'Choose another board…',
-  garbled: 'Unreadable characters? Set the speed above to the number in Serial.begin(…) of the sketch on the board.',
 } as const;
 
 export interface SerialMonitorOptions {
@@ -99,8 +115,8 @@ export interface SerialMonitorOptions {
   maxLines?: number;
   /** The real board's line; absent (the teacher's review frame): the simulation only, no switch. */
   board?: BoardLine | null;
-  /** The speed of the current program's Serial.begin(): the real board's line starts with it. */
-  programBaud?(): number;
+  /** The speed of the current program's Serial.begin(), null when it names none: the real board's line starts with it. */
+  programBaud?(): number | null;
   /** The real board sent text (the app marks the hidden tab). */
   onBoardText?(): void;
 }
@@ -121,7 +137,7 @@ export interface SerialMonitor {
    * student's own setting (null). Python's input() reads one line (docs/PYTHON.md §7.9).
    */
   forceNewline(title: string | null): void;
-  /** The simulation's hint and the send box's texts in the current mode (default SKETCH_SERIAL_WORDS). */
+  /** The hints and the send box's texts in the current mode (default SKETCH_SERIAL_WORDS). */
   setWords(words: SerialWords): void;
   /** Send whatever is in the input box (same as pressing Enter). */
   send(): void;
@@ -145,15 +161,27 @@ export function applyLineEnding(text: string, ending: LineEnding): string {
   return text + LINE_ENDING_SUFFIX[ending];
 }
 
-/** Baud rate from the first `Serial.begin(N)` in the sketch (9600 when absent). */
-export function detectBaud(source: string): number {
-  const match = /Serial\s*\.\s*begin\s*\(\s*(\d+)/.exec(source);
-  return match ? Number(match[1]) : 9600;
+/** The sketch without its comments and quoted texts: a `Serial.begin(` in there is not run. */
+function codeOnly(source: string): string {
+  return source.replace(/\/\*[\s\S]*?(?:\*\/|$)|\/\/[^\n]*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'/g, ' ');
+}
+
+/**
+ * The speed in the sketch's first `Serial.begin(…)`: a number, or a constant with one
+ * (`#define BAUD 115200`, `const long BAUD = 115200;`). Null when it names none.
+ */
+export function detectBaud(source: string): number | null {
+  const code = codeOnly(source);
+  const value = /\bSerial\s*\.\s*begin\s*\(\s*(\w+)/.exec(code)?.[1];
+  if (value === undefined) return null;
+  const number = /^\d/.test(value) ? value : new RegExp(`(?:#[ \\t]*define[ \\t]+${value}[ \\t(]+|\\b${value}\\s*=\\s*)(\\d+)`).exec(code)?.[1];
+  const baud = Number.parseInt(number ?? '', 10);
+  return baud > 0 ? baud : null;
 }
 
 /** True when the sketch opens the serial line: it has something for the Serial Monitor. */
 export function usesSerial(source: string): boolean {
-  return /\bSerial\s*\.\s*begin\s*\(/.test(source);
+  return /\bSerial\s*\.\s*begin\s*\(/.test(codeOnly(source));
 }
 
 /** One source's output: a list of lines, with a hint while it is empty. */
@@ -309,7 +337,7 @@ export function createSerialMonitor(container: HTMLElement, options: SerialMonit
       <button type="button" class="z1-btn z1-btn-small" data-role="link-action"></button>
       <button type="button" class="z1-btn z1-btn-small" data-role="other-board" hidden>${BOARD_TEXT.other}</button>
     </div>
-    <p class="z1-serial-garbled" data-role="garbled" role="status" hidden>${BOARD_TEXT.garbled}</p>
+    <p class="z1-serial-garbled" data-role="garbled" role="status" hidden></p>
     <div class="z1-serial-output" data-role="output" role="log" aria-live="polite" aria-label="Serial output" tabindex="0">
       <div class="z1-serial-hint" data-role="hint"></div>
     </div>
@@ -371,6 +399,8 @@ export function createSerialMonitor(container: HTMLElement, options: SerialMonit
   function setWords(next: SerialWords): void {
     words = next;
     hint.replaceChildren(...next.hint.map(wordNode));
+    garbled.textContent = next.garbled;
+    boardHint.replaceChildren(...boardHintNodes());
     applyWords();
   }
 
@@ -486,7 +516,7 @@ export function createSerialMonitor(container: HTMLElement, options: SerialMonit
     if (!board || board.unsupported) return ['The simulation works here; the real board does not.'];
     if (board.state === 'connected') {
       return [
-        paragraph('Nothing received yet. The sketch on the board must print: ', { code: `Serial.begin(${board.baud});` }, ' in ', { code: 'setup()' }, ' and ', { code: 'Serial.println(…);' }, '. Not on the board yet? Press Upload.'),
+        paragraph('Nothing received yet. ', ...words.boardHint(board.baud), ' Not on the board yet? Press Upload.'),
         otherBoardButton(),
       ];
     }
@@ -528,6 +558,13 @@ export function createSerialMonitor(container: HTMLElement, options: SerialMonit
   });
   boardBaud.addEventListener('change', () => board?.setBaud(Number(boardBaud.value)));
 
+  /** Until the student or an upload decides the speed, the next line starts with that of the program in the editor. */
+  function suggestBaud(): void {
+    if (!board || board.baudSettled || (board.state !== 'off' && board.state !== 'failed')) return;
+    const baud = options.programBaud?.() ?? null;
+    if (baud !== null) board.setBaud(baud, false);
+  }
+
   // --- the switch ----------------------------------------------------------------
 
   function showSource(source: SerialSource): void {
@@ -544,7 +581,7 @@ export function createSerialMonitor(container: HTMLElement, options: SerialMonit
     baudLabel.hidden = real;
     garbled.hidden = true;
     container.dataset.source = source;
-    if (board && real && !board.baudSettled && (board.state === 'off' || board.state === 'failed')) board.setBaud(options.programBaud?.() ?? board.baud, false);
+    if (real) suggestBaud();
     showLine();
     applyWords();
     const log = real ? boardOutput : output;
@@ -602,6 +639,7 @@ export function createSerialMonitor(container: HTMLElement, options: SerialMonit
     showSource,
     setVisible(next) {
       visible = next;
+      if (visible && shown === 'board') suggestBaud(); // the program may be another one now
       board?.watch(visible && shown === 'board');
     },
     destroy() {

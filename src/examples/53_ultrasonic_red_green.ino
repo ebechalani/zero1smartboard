@@ -18,6 +18,8 @@
     - Closer than 10 cm: red LED ON, green OFF, and the line ends with
       " -> too close!".
     - 10 cm or more: green LED ON, red OFF, and the line ends with " -> free".
+    - No echo (sensor unplugged, or nothing in front of it): both LEDs OFF,
+      "No echo" is printed.
     - In the simulator, drag the distance slider under 10 cm.
 
   TRY THIS
@@ -49,18 +51,24 @@ void loop() {
   long duration = pulseIn(ECHO_PIN, HIGH, 30000);   // microseconds (0 = no echo)
   float distance = duration * 0.0343 / 2;           // centimetres
 
-  Serial.print("Distance: ");
-  Serial.print(distance, 1);
-  Serial.print(" cm");
-
-  if (distance < LIMIT_CM) {
-    digitalWrite(LED_RED, HIGH);     // too close: red
+  if (duration == 0) {
+    digitalWrite(LED_RED, LOW);      // no measurement, no decision
     digitalWrite(LED_GREEN, LOW);
-    Serial.println(" -> too close!");
+    Serial.println("No echo (is the sensor plugged in?)");
   } else {
-    digitalWrite(LED_RED, LOW);      // far enough: green
-    digitalWrite(LED_GREEN, HIGH);
-    Serial.println(" -> free");
+    Serial.print("Distance: ");
+    Serial.print(distance, 1);
+    Serial.print(" cm");
+
+    if (distance < LIMIT_CM) {
+      digitalWrite(LED_RED, HIGH);   // too close: red
+      digitalWrite(LED_GREEN, LOW);
+      Serial.println(" -> too close!");
+    } else {
+      digitalWrite(LED_RED, LOW);    // far enough: green
+      digitalWrite(LED_GREEN, HIGH);
+      Serial.println(" -> free");
+    }
   }
   delay(500);
 }

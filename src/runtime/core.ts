@@ -57,6 +57,14 @@ export const CORE_CONSTANTS: Readonly<Record<string, number>> = {
 };
 
 const DEFAULT_PULSEIN_TIMEOUT_US = 1_000_000;
+/**
+ * A delay() up to this long is on time on average. The browser wakes a sketch late, by up to the time
+ * it takes to draw the board, and in a loop of short delays that adds up: on a slow computer a servo
+ * swept at half its speed. So what one short delay overslept is taken off the next, but never more
+ * than this (a page that stood still for a second does not run a second of the sketch at once). Longer
+ * delays keep their full length: sketches wait 2 seconds for a new reading of the DHT22 with them.
+ */
+const SHORT_DELAY_MS = 50;
 const RANDOM_MAX = 0x7fffffff;
 /** Only these two UNO pins have external interrupts (INT0, INT1). */
 const INTERRUPT_PINS: Readonly<Record<number, number>> = { 2: 0, 3: 1 };
@@ -165,6 +173,9 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
   let rng = mulberry32(1);
   const nextRandom = (max: number): number => Math.floor(rng() * max);
 
+  /** By how many milliseconds the last delay(), a short one, ended too late. */
+  let overslept = 0;
+
   /** The pending `noTone()` scheduled by `tone(pin, freq, duration)`, if any. */
   let toneTimer: { pin: number; cancelled: boolean } | null = null;
   const cancelToneTimer = (): void => {
@@ -249,7 +260,12 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
     // --- time -----------------------------------------------------------------
     async delay(ms: unknown): Promise<void> {
       // delay(unsigned long): a decimal part is dropped like on the board (delay(1.5) waits 1 ms)
-      await clock.sleep(Math.max(0, Math.trunc(toNumber(ms))) || 0, ctx.signal);
+      const wait = Math.max(0, Math.trunc(toNumber(ms))) || 0;
+      const short = wait <= SHORT_DELAY_MS;
+      const early = short ? overslept : 0;
+      const due = clock.now() + wait - early;
+      await clock.sleep(Math.max(0, wait - early), ctx.signal);
+      overslept = short ? Math.min(Math.max(0, clock.now() - due), SHORT_DELAY_MS) : 0;
       ctx.throwIfStopped();
     },
     async delayMicroseconds(us: unknown): Promise<void> {

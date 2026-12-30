@@ -31,7 +31,7 @@ export { createUnsupportedDialog, UNSUPPORTED_ADVICE, UNSUPPORTED_FALLBACK } fro
 export type { UnsupportedDialog } from './ui/unsupported-dialog';
 export type { UploadDialog, UploadDialogOptions, UploadMonitor, UploadPayload, UploadStage } from './ui/upload-dialog';
 export { BoardPorts } from './serial/board-ports';
-export { BoardSerial } from './serial/board-serial';
+export { BoardSerial, DEFAULT_BAUD } from './serial/board-serial';
 export type { BoardLine } from './serial/board-serial';
 export { UploadError } from './serial/errors';
 export type { UploadErrorCode } from './serial/errors';

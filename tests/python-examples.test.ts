@@ -5,7 +5,7 @@
  * (tests/example-behaviour.ts). 16_serial_echo has its own test for what only Python does: the
  * Serial Monitor also shows the typed line (input() echoes it).
  * So do the sensor examples 52–58 for their `except OSError:` branches (no echo, DHT22 unplugged),
- * where the Arduino twins print a value instead.
+ * where the Arduino twins of 52 and 56 print the value 0.0 instead.
  */
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES } from '../src/examples';
@@ -154,7 +154,7 @@ const NO_ECHO = 'No echo (is the sensor plugged in?)\n';
 const DHT_ERROR = 'DHT22 error (is it plugged in?)\n';
 
 // §9: "the no-echo / sensor-unplugged branches of 52–58 get their own Python tests (the Arduino
-// twins print a value there instead)". 55 has no sensor.
+// twins of 52 and 56 print the value `0.0` there instead)". 55 has no sensor.
 describe('the sensor examples in Python: the except OSError: branch (sensor unplugged)', () => {
   it('52_ultrasonic_serial prints "No echo" while the sensor is unplugged, and the distance again once it is back', async () => {
     const r = await runExample('52_ultrasonic_serial', {

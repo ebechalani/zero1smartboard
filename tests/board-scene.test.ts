@@ -254,10 +254,13 @@ describe('following the mouse', () => {
         send('pointermove', i % 2 ? 0 : 600, 150);
         frame((now += ms));
       }
+      // The slow one stays as it was then: going back at once would take a control away from under the mouse.
+      expect(angles().y).toBe(follows ? -11 : -3);
+      send('pointerleave', 700, 0);
+      frame((now += ms));
+      expect(angles()).toEqual(REST);
       send('pointermove', 600, 150);
       expect(frames.size).toBe(follows ? 1 : 0);
-      frame(now + ms);
-      expect(angles().y).toBe(follows ? -3 : REST.y);
     }
   });
 
@@ -289,9 +292,9 @@ describe('following the mouse', () => {
 
 describe('the board stays inside its stage', () => {
   const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/ui/style.css'), 'utf8');
-  const camera = /\.z1-camera \{\s*perspective: ([\d.]+)cqw;\s*perspective-origin: 50% ([\d.]+)%;/.exec(css)!;
+  const camera = /\.z1-camera \{\s*perspective: calc\(([\d.]+) \* var\(--u\)\);\s*perspective-origin: 50% ([\d.]+)%;/.exec(css)!;
   /** The perspective of style.css, in hundredths of the stage's width from the middle of the board (100 x 50). */
-  const distance = Number(camera[1]);
+  const distance = Number(camera[1]) / 10; // there in board units, a thousandth each
   const originY = (Number(camera[2]) / 100) * 50 - 25;
 
   /** Where the corner (x, y) of the board appears, turned and made smaller the way the scene does it. */
@@ -321,6 +324,43 @@ describe('the board stays inside its stage', () => {
       }
     }
     expect(fittingSize({ x: 0, y: 0 })).toBe(1);
+  });
+});
+
+describe('the board unit', () => {
+  it('is set in pixels in a browser without container units (Safari 15), and follows the width of the stage', () => {
+    let resized = (): void => {};
+    const observe = vi.fn();
+    const disconnect = vi.fn();
+    vi.stubGlobal('CSS', { supports: (property: string, value: string) => !(property === 'width' && value === '1cqw') });
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe = observe;
+        disconnect = disconnect;
+        constructor(callback: () => void) {
+          resized = callback;
+        }
+      },
+    );
+    const { stage, scene } = setup();
+    const inner = stage.querySelector<HTMLElement>('.z1-scene')!;
+    expect(observe).toHaveBeenCalledWith(inner);
+    const width = vi.spyOn(inner, 'clientWidth', 'get').mockReturnValue(650);
+    resized();
+    expect(inner.style.getPropertyValue('--u')).toBe('0.65px');
+    width.mockReturnValue(320);
+    resized();
+    expect(inner.style.getPropertyValue('--u')).toBe('0.32px');
+    scene.destroy();
+    expect(disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('is left to style.css everywhere else', () => {
+    vi.stubGlobal('CSS', { supports: () => true });
+    expect(setup().stage.querySelector<HTMLElement>('.z1-scene')!.style.getPropertyValue('--u')).toBe('');
+    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/ui/style.css'), 'utf8');
+    expect(css.match(/\d(cqw|cqh|cqi|cqb|cqmin|cqmax)\b/g), 'only --u is in container units').toHaveLength(1);
   });
 });
 
