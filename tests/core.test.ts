@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Board } from '../src/runtime/board';
 import { VirtualClock } from '../src/runtime/clock';
 import { createCoreApi } from '../src/runtime/core';
@@ -19,7 +19,7 @@ class LateClock extends VirtualClock {
   }
 }
 
-function make<C extends VirtualClock = VirtualClock>(clock: C = new VirtualClock() as C): { api: Api; board: Board; clock: C; events: BoardEvent[]; messages: ConsoleMessage[] } {
+function make<C extends VirtualClock = VirtualClock>(clock: C = new VirtualClock() as C): { api: Api; board: Board; clock: C; events: BoardEvent[]; messages: ConsoleMessage[]; ctx: RuntimeContext } {
   const board = new Board(clock);
   const events: BoardEvent[] = [];
   const messages: ConsoleMessage[] = [];
@@ -33,7 +33,7 @@ function make<C extends VirtualClock = VirtualClock>(clock: C = new VirtualClock
     tick: async () => {},
     deadline: null,
   };
-  return { api: createCoreApi(ctx) as Api, board, clock, events, messages };
+  return { api: createCoreApi(ctx) as Api, board, clock, events, messages, ctx };
 }
 
 describe('core API', () => {
@@ -134,34 +134,57 @@ describe('core API', () => {
       expect((api.millis!() as number) - millis, `delay(${ms}), ${what}`).toBeGreaterThanOrEqual(ms);
     };
     for (const ms of [10, 2, 20, 50, 50, 30, 100, 31, 31, 1, 1, 1]) await full(ms, 'another time than the last one, a long one, or delay(1)');
-    for (let i = 1; i <= 8; i++) {
-      api.digitalWrite!(15, i % 2);
-      await full(10, 'a flash with digitalWrite()');
+    const flashes: [string, (on: boolean) => void][] = [
+      ['a flash with digitalWrite()', (on) => void api.digitalWrite!(15, on)],
+      ['a flash with analogWrite()', (on) => void api.analogWrite!(11, on ? 90 : 0)],
+      ['a beep', (on) => void (on ? api.tone!(8, 440) : api.noTone!(8))],
+      ['a flash of the RGB LED', (on) => board.pixelsWrite(Z1.RGB, [on ? 0x00ff00 : 0])],
+    ];
+    for (const [what, flash] of flashes) {
+      for (let i = 1; i <= 8; i++) {
+        flash(i % 2 === 1);
+        await full(10, what);
+      }
+      for (let i = 0; i < 4; i++) {
+        flash(true);
+        await full(10, `${what}, the only delay of the loop`);
+        flash(false);
+      }
     }
-    for (let i = 1; i <= 8; i++) {
-      api.analogWrite!(11, i % 2 ? 90 : 0);
-      await full(10, 'a flash with analogWrite()');
+    for (let i = 0; i < 8; i++) {
+      api.tone!(8, i % 2 ? 1250 : 1000);
+      await full(25, 'one of the two notes of a phone');
     }
-    for (let i = 1; i <= 8; i++) {
-      if (i % 2) api.tone!(8, 440);
-      else api.noTone!(8);
-      await full(10, 'a beep');
-    }
-    for (const color of [0xff0000, 0, 0xffffff, 0, 0xff0000, 0x0000ff, 0xff0000]) {
+    for (const color of [0xff0000, 0x0000ff, 0xff0000]) {
       board.pixelsWrite(Z1.RGB, [color]);
-      await full(10, 'a flash of the RGB LED, or red to blue');
+      await full(10, 'red to blue');
     }
+    // the next run of a sketch, on the same board
+    await api.delay!(10);
+    api.digitalWrite!(15, 1);
+    board.reset();
+    await api.delay!(10);
+    api.digitalWrite!(15, 1);
+    await full(10, 'a flash after a reset');
+  });
+
+  it('follows the outputs of a board with one listener, however often a sketch is started on it', () => {
+    const { board, ctx } = make();
+    const listen = vi.spyOn(board, 'on');
+    createCoreApi(ctx);
+    createCoreApi(ctx);
+    expect(listen).not.toHaveBeenCalled(); // the first run did it
   });
 
   it('the ultrasonic sensor sees a trigger pulse made with delay(), however late the page wakes the sketch', async () => {
-    for (const pulse of [1, 10]) {
+    for (const pulse of [1, 2, 10]) {
       for (const late of [0, 4, 16, 45]) {
         const { api, board, clock } = make(new LateClock());
         board.addPeripheral(new UltrasonicPeripheral(Z1.US_TRIG, Z1.US_ECHO));
         api.pinMode!(Z1.US_TRIG, 1);
         clock.late = late;
-        for (let i = 0; i < 20; i++) {
-          await api.delay!(pulse); // as long as the pulse
+        for (let i = 0; i < 40; i++) {
+          if (i < 20) await api.delay!(pulse); // as long as the pulse; after that the pulse is the only delay of the loop
           api.digitalWrite!(Z1.US_TRIG, 1);
           await api.delay!(pulse);
           api.digitalWrite!(Z1.US_TRIG, 0);

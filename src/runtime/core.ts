@@ -3,7 +3,7 @@
  * constant a sketch can use without including a library, from `pinMode()`
  * to `map()` and `random()`. `createCoreApi(ctx)` builds one set per sketch run.
  */
-import { PERIPHERAL_IDS, type IBoard, type PinMode, type RgbPeripheral, type RuntimeContext } from '../types';
+import { PIN_COUNT, type IBoard, type PinMode, type RuntimeContext } from '../types';
 import { assertPin, pinName } from './board';
 import { __ftoi, __idiv, __u16, __u32, __u8, toNumber } from './helpers';
 import { SketchAbort, SketchError } from './values';
@@ -60,15 +60,17 @@ const DEFAULT_PULSEIN_TIMEOUT_US = 1_000_000;
 /**
  * The longest delay() that can be a step of a loop: a servo sweep, a fade, a check of the buttons. The
  * browser wakes the sketch only after it has drawn its frame, a few milliseconds late, and on a slow
- * computer a servo swept at half its speed. So a loop that waits the same short time again and again,
- * and switches no output on or off in between, makes up for it: the sketch's own time, which millis()
- * tells, goes on from the end of each step, and the next steps are cut until it has caught up with the
- * clock. Every other delay() has its full length: a flash, a beep, a trigger pulse, a debounce, and the
- * 2 seconds between two readings of the DHT22.
+ * computer a servo swept at half its speed. So a loop that waits the same short time again and again
+ * makes up for it: the sketch's own time, which millis() tells, goes on from the end of each step, and
+ * the next steps are cut until it has caught up with the clock. Every other delay() has its full length,
+ * and so has one that the sketch switched an output on or off for, or played another note: a flash, a
+ * beep, a trigger pulse.
  */
 const STEP_DELAY_MS = 30;
 /** The sketch is never further behind the clock: a page that stood still for a second does not run a second of the sketch at once. */
 const MAX_BEHIND_MS = 50;
+/** Two tones that are further apart than this part of the frequency are two notes; a siren slides in smaller steps. */
+const SEMITONE = 0.06;
 const RANDOM_MAX = 0x7fffffff;
 /** Only these two UNO pins have external interrupts (INT0, INT1). */
 const INTERRUPT_PINS: Readonly<Record<number, number>> = { 2: 0, 3: 1 };
@@ -85,6 +87,51 @@ export function setServoAttachedCount(board: IBoard, n: number): void {
 /** How many `Servo` objects are attached on `board` (0 when none). */
 export function getServoAttachedCount(board: IBoard): number {
   return servoAttachedCounts.get(board) ?? 0;
+}
+
+/** What delay() has to know about the outputs of a board. One bit for each: the pins, then red, green and blue of the RGB LED. */
+interface Outputs {
+  /** Those that are on: a pin that is HIGH, dimmed or playing a tone, a colour that shines. */
+  on: number;
+  /** Those that went on, or play another note, since the last delay(). */
+  started: number;
+}
+
+const outputsOfBoards = new WeakMap<IBoard, Outputs>();
+
+/** The outputs of `board`, kept up to date by one listener, however many sketches run on it. */
+function outputsOf(board: IBoard): Outputs {
+  const known = outputsOfBoards.get(board);
+  if (known) return known;
+  const outputs: Outputs = { on: 0, started: 0 };
+  const set = (output: number, value: number): void => {
+    const bit = 1 << output;
+    if (value && !(outputs.on & bit)) outputs.started |= bit;
+    outputs.on = value ? outputs.on | bit : outputs.on & ~bit;
+  };
+  let note = 0;
+  board.on((e) => {
+    switch (e.type) {
+      case 'reset':
+        outputs.on = 0;
+        break;
+      case 'pixels':
+        [0xff0000, 0xff00, 0xff].forEach((color, i) => set(PIN_COUNT + i, (e.colors[0] ?? 0) & color));
+        break;
+      case 'pinMode':
+      case 'digitalWrite':
+      case 'analogWrite':
+      case 'tone': {
+        const pin = board.pins[e.pin];
+        set(e.pin, pin?.tone ?? pin?.pwm ?? pin?.level ?? 0);
+        if (e.type !== 'tone' || e.freq === null) break;
+        if (Math.abs(e.freq - note) > note * SEMITONE) outputs.started |= 1 << e.pin;
+        note = e.freq;
+      }
+    }
+  });
+  outputsOfBoards.set(board, outputs);
+  return outputs;
 }
 
 /** Deterministic 32-bit PRNG (mulberry32); returns values in [0, 1). */
@@ -181,15 +228,10 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
   let behind = 0;
   let delayEnds = Infinity;
   const sketchMicros = (): number => Math.min(clock.micros() - behind, delayEnds);
-  /** The length of the last delay(), in milliseconds, and the outputs that were on during it. */
+  const outputs = outputsOf(board);
+  /** The length of the last delay(), in milliseconds, and the outputs that were on when it began. */
   let lastWait = -1;
   let lastOn = 0;
-  /** One bit for each output that is on: a pin that is HIGH, dimmed or playing a tone, and each colour of the RGB LED. */
-  const outputsOn = (): number => {
-    const rgb = board.getPeripheral<RgbPeripheral>(PERIPHERAL_IDS.RGB)?.state;
-    const outputs = [...board.pins.map((p) => p.tone ?? p.pwm ?? p.level), rgb?.r, rgb?.g, rgb?.b];
-    return outputs.reduce<number>((bits, output, i) => bits | (output ? 1 << i : 0), 0);
-  };
 
   /** The pending `noTone()` scheduled by `tone(pin, freq, duration)`, if any. */
   let toneTimer: { pin: number; cancelled: boolean } | null = null;
@@ -276,11 +318,13 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
     async delay(ms: unknown): Promise<void> {
       // delay(unsigned long): a decimal part is dropped like on the board (delay(1.5) waits 1 ms)
       const wait = Math.max(0, Math.trunc(toNumber(ms))) || 0;
-      const on = outputsOn();
+      const { on, started } = outputs;
+      const switched = (on & started) | (lastOn & ~on); // not a pulse that is over already, as the radar's: it needs no time of this delay()
       const step = wait > 1 && wait <= STEP_DELAY_MS; // delay(1) only lets go for a moment: a timer of the browser takes 4 ms at least
-      if (!step || wait !== lastWait || on !== lastOn) behind = 0; // not the same step again: nothing is made up for, millis() tells the clock's time
+      if (!step || wait !== lastWait || switched) behind = 0; // not the same step again: nothing is made up for, millis() tells the clock's time
       lastWait = wait;
       lastOn = on;
+      outputs.started = 0;
       const end = sketchMicros() + wait * 1000;
       delayEnds = end;
       // Whole milliseconds: a timer drops the rest, and the sketch would wake too early.
