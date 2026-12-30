@@ -106,6 +106,7 @@ describe('core API', () => {
       ['a fade', (api, i) => void api.analogWrite!(11, 1 + i)],
       ['a rainbow', (_, i, board) => board.pixelsWrite(Z1.RGB, [((255 - i) << 16) | ((1 + i) << 8)])],
       ['a siren', (api, i) => void api.tone!(8, 400 + i)],
+      ['a servo', (_, i, board) => board.servoWrite(9, i)],
       ['a radar', (api) => [1, 0].forEach((level) => api.digitalWrite!(Z1.US_TRIG, level))], // a whole pulse in each step
     ];
     for (const [what, step] of steps) {
@@ -123,7 +124,7 @@ describe('core API', () => {
     }
   });
 
-  it('every other delay has its full length', async () => {
+  it('every other delay has its full length, and so has the one after an output jumped', async () => {
     const { api, board, clock } = make(new LateClock());
     board.addPeripheral(new RgbPeripheral(Z1.RGB));
     clock.late = 16;
@@ -136,28 +137,36 @@ describe('core API', () => {
     for (const ms of [10, 2, 20, 50, 50, 30, 100, 31, 31, 1, 1, 1]) await full(ms, 'another time than the last one, a long one, or delay(1)');
     const flashes: [string, (on: boolean) => void][] = [
       ['a flash with digitalWrite()', (on) => void api.digitalWrite!(15, on)],
-      ['a flash with analogWrite()', (on) => void api.analogWrite!(11, on ? 90 : 0)],
+      ['a flash with analogWrite()', (on) => void api.analogWrite!(11, on ? 40 : 0)],
+      ['a flash with pinMode()', (on) => void api.pinMode!(16, on ? 2 : 0)],
       ['a beep', (on) => void (on ? api.tone!(8, 440) : api.noTone!(8))],
-      ['a flash of the RGB LED', (on) => board.pixelsWrite(Z1.RGB, [on ? 0x00ff00 : 0])],
+      ['a flash of the RGB LED', (on) => board.pixelsWrite(Z1.RGB, [on ? 0x002800 : 0])],
+      ['a pulse for the latch of the 7 segments', (on) => [1, 0].forEach((level) => on && api.digitalWrite!(11, level))],
+      ['bright and dim', (on) => void api.analogWrite!(11, on ? 255 : 20)],
+      ['two notes of a phone', (on) => void api.tone!(8, on ? 1000 : 1250)],
+      ['two notes next to each other', (on) => void api.tone!(8, on ? 466 : 440)],
+      ['a tone on a pin that is HIGH', (on) => void (on ? api.tone!(9, 260) : [api.digitalWrite!(9, 1), api.noTone!(9)])],
+      ['orange and green', (on) => board.pixelsWrite(Z1.RGB, [on ? 0xff5000 : 0x50ff00])],
     ];
     for (const [what, flash] of flashes) {
-      for (let i = 1; i <= 8; i++) {
-        flash(i % 2 === 1);
+      for (let i = 0; i < 4; i++) {
+        flash(true);
         await full(10, what);
+        flash(false);
+        if (!what.includes('latch')) await full(10, `${what}, the pause`);
       }
       for (let i = 0; i < 4; i++) {
         flash(true);
         await full(10, `${what}, the only delay of the loop`);
         flash(false);
       }
-    }
-    for (let i = 0; i < 8; i++) {
-      api.tone!(8, i % 2 ? 1250 : 1000);
-      await full(25, 'one of the two notes of a phone');
-    }
-    for (const color of [0xff0000, 0x0000ff, 0xff0000]) {
-      board.pixelsWrite(Z1.RGB, [color]);
-      await full(10, 'red to blue');
+      for (let i = 0; i < 4; i++) {
+        flash(true);
+        await api.delayMicroseconds!(900);
+        flash(false);
+        await full(10, `${what}, the pause is the only delay of the loop`);
+      }
+      board.reset();
     }
     // the next run of a sketch, on the same board
     await api.delay!(10);

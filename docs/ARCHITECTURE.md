@@ -513,8 +513,10 @@ UNO reference; a few specifics:
   must keep its speed on a slow computer all the same. So where the same delay of 2 to
   30 ms comes again and again, the sketch's own time goes on from the end of each one,
   up to 50 ms behind the clock, and the next ones are cut until it has caught up. Every
-  other delay lasts its full time, and so does one that the sketch switched an output on
-  or off for, or played another note (`outputsOf()`): a flash, a beep, a trigger pulse.
+  other delay lasts its full time, and so does the one after an output jumped: went on or
+  off, played another note, became a lot brighter or darker (`outputsOf()`). So a flash,
+  a beep, the pause after it and a trigger pulse are never cut; a servo sweep, a fade, a
+  rainbow and a siren glide, and keep their speed.
   `delayMicroseconds(us)`: sleep(trunc(us)/1000).
 - `micros()` = the sketch's own time, `millis()` = `Math.floor(micros() / 1000)` (both
   wrapped `__u32`): in a loop of `delay(15)`, `millis()` goes on by 15 with each, as on

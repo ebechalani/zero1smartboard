@@ -3,7 +3,7 @@
  * constant a sketch can use without including a library, from `pinMode()`
  * to `map()` and `random()`. `createCoreApi(ctx)` builds one set per sketch run.
  */
-import { PIN_COUNT, type IBoard, type PinMode, type RuntimeContext } from '../types';
+import { PIN_COUNT, Z1, type IBoard, type PinMode, type RuntimeContext } from '../types';
 import { assertPin, pinName } from './board';
 import { __ftoi, __idiv, __u16, __u32, __u8, toNumber } from './helpers';
 import { SketchAbort, SketchError } from './values';
@@ -63,14 +63,14 @@ const DEFAULT_PULSEIN_TIMEOUT_US = 1_000_000;
  * computer a servo swept at half its speed. So a loop that waits the same short time again and again
  * makes up for it: the sketch's own time, which millis() tells, goes on from the end of each step, and
  * the next steps are cut until it has caught up with the clock. Every other delay() has its full length,
- * and so has one that the sketch switched an output on or off for, or played another note: a flash, a
- * beep, a trigger pulse.
+ * and so has the one after an output jumped, for example on or off: a flash, a beep, the pause after it.
  */
 const STEP_DELAY_MS = 30;
 /** The sketch is never further behind the clock: a page that stood still for a second does not run a second of the sketch at once. */
 const MAX_BEHIND_MS = 50;
-/** Two tones that are further apart than this part of the frequency are two notes; a siren slides in smaller steps. */
-const SEMITONE = 0.06;
+/** The largest change of an output that is no jump: of the 255 steps of brightness, and for a tone the part of its frequency (a semitone is 0.056). */
+const BRIGHTNESS_GLIDE = 64;
+const TONE_GLIDE = 0.05;
 const RANDOM_MAX = 0x7fffffff;
 /** Only these two UNO pins have external interrupts (INT0, INT1). */
 const INTERRUPT_PINS: Readonly<Record<number, number>> = { 2: 0, 3: 1 };
@@ -89,44 +89,45 @@ export function getServoAttachedCount(board: IBoard): number {
   return servoAttachedCounts.get(board) ?? 0;
 }
 
-/** What delay() has to know about the outputs of a board. One bit for each: the pins, then red, green and blue of the RGB LED. */
+/** What delay() has to know about the outputs of a board. */
 interface Outputs {
-  /** Those that are on: a pin that is HIGH, dimmed or playing a tone, a colour that shines. */
-  on: number;
-  /** Those that went on, or play another note, since the last delay(). */
-  started: number;
+  /** Whether one jumped since the last delay() began: went on or off, played another note, became a lot brighter or darker. A fade, a rainbow and a siren glide. */
+  jumped: boolean;
 }
 
 const outputsOfBoards = new WeakMap<IBoard, Outputs>();
 
-/** The outputs of `board`, kept up to date by one listener, however many sketches run on it. */
+/** The outputs of `board`, watched by one listener, however many sketches run on it. */
 function outputsOf(board: IBoard): Outputs {
   const known = outputsOfBoards.get(board);
   if (known) return known;
-  const outputs: Outputs = { on: 0, started: 0 };
-  const set = (output: number, value: number): void => {
-    const bit = 1 << output;
-    if (value && !(outputs.on & bit)) outputs.started |= bit;
-    outputs.on = value ? outputs.on | bit : outputs.on & ~bit;
+  const outputs: Outputs = { jumped: false };
+  /** The brightness of each pin (HIGH is 255), then of the red, green and blue of the RGB LED, and last the frequency of the tone. */
+  const values: number[] = [];
+  const RGB = PIN_COUNT;
+  const TONE = PIN_COUNT + 3;
+  const set = (output: number, value: number, glide: number): void => {
+    const before = values[output] ?? 0;
+    if (Math.abs(value - before) > glide || !value !== !before) outputs.jumped = true;
+    values[output] = value;
   };
-  let note = 0;
   board.on((e) => {
     switch (e.type) {
       case 'reset':
-        outputs.on = 0;
+        values.length = 0;
+        break;
+      case 'tone':
+        set(TONE, e.freq ?? 0, (values[TONE] ?? 0) * TONE_GLIDE);
         break;
       case 'pixels':
-        [0xff0000, 0xff00, 0xff].forEach((color, i) => set(PIN_COUNT + i, (e.colors[0] ?? 0) & color));
+        [16, 8, 0].forEach((shift, i) => set(RGB + i, ((e.colors[0] ?? 0) >> shift) & 0xff, BRIGHTNESS_GLIDE));
         break;
       case 'pinMode':
       case 'digitalWrite':
-      case 'analogWrite':
-      case 'tone': {
+      case 'analogWrite': {
         const pin = board.pins[e.pin];
-        set(e.pin, pin?.tone ?? pin?.pwm ?? pin?.level ?? 0);
-        if (e.type !== 'tone' || e.freq === null) break;
-        if (Math.abs(e.freq - note) > note * SEMITONE) outputs.started |= 1 << e.pin;
-        note = e.freq;
+        // The trigger pulse of a radar is over before the delay() and shows nothing; delay() asks whether it still goes on.
+        if (pin && e.pin !== Z1.US_TRIG) set(e.pin, pin.pwm ?? pin.level * 255, BRIGHTNESS_GLIDE);
       }
     }
   });
@@ -229,9 +230,8 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
   let delayEnds = Infinity;
   const sketchMicros = (): number => Math.min(clock.micros() - behind, delayEnds);
   const outputs = outputsOf(board);
-  /** The length of the last delay(), in milliseconds, and the outputs that were on when it began. */
+  /** The length of the last delay(), in milliseconds. */
   let lastWait = -1;
-  let lastOn = 0;
 
   /** The pending `noTone()` scheduled by `tone(pin, freq, duration)`, if any. */
   let toneTimer: { pin: number; cancelled: boolean } | null = null;
@@ -318,13 +318,11 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
     async delay(ms: unknown): Promise<void> {
       // delay(unsigned long): a decimal part is dropped like on the board (delay(1.5) waits 1 ms)
       const wait = Math.max(0, Math.trunc(toNumber(ms))) || 0;
-      const { on, started } = outputs;
-      const switched = (on & started) | (lastOn & ~on); // not a pulse that is over already, as the radar's: it needs no time of this delay()
       const step = wait > 1 && wait <= STEP_DELAY_MS; // delay(1) only lets go for a moment: a timer of the browser takes 4 ms at least
-      if (!step || wait !== lastWait || switched) behind = 0; // not the same step again: nothing is made up for, millis() tells the clock's time
+      const again = wait === lastWait && !outputs.jumped && !board.pins[Z1.US_TRIG]?.level;
+      if (!step || !again) behind = 0; // nothing is made up for, millis() tells the clock's time
       lastWait = wait;
-      lastOn = on;
-      outputs.started = 0;
+      outputs.jumped = false;
       const end = sketchMicros() + wait * 1000;
       delayEnds = end;
       // Whole milliseconds: a timer drops the rest, and the sketch would wake too early.
