@@ -4,8 +4,7 @@
   WHAT IT TEACHES
     - A servo turns to the angle you ask for, from 0 to 180 degrees.
     - The Servo library: attach(pin) once in setup(), then write(angle).
-    - Each button sends the servo to its own position; a small function
-      moves the servo and tells Serial about it.
+    - Each button sends the servo to its own position.
     - Waiting for the button to be RELEASED: one press = one move (and one
       line on Serial), even if you keep the button held down.
 
@@ -36,20 +35,6 @@ const int SERVO_PIN = 4;
 
 Servo myServo;
 
-// Turns the servo to `angle` and prints it
-void moveTo(int angle) {
-  myServo.write(angle);
-  Serial.print("Servo -> ");
-  Serial.println(angle);
-}
-
-// Waits until the button is not pressed any more
-void waitForRelease(int button) {
-  while (digitalRead(button) == HIGH) {
-    delay(10);   // still held: check again in a moment
-  }
-}
-
 void setup() {
   pinMode(BUTTON_A, INPUT);
   pinMode(BUTTON_B, INPUT);
@@ -59,12 +44,19 @@ void setup() {
 }
 
 void loop() {
-  if (digitalRead(BUTTON_A) == HIGH) {
-    moveTo(0);
-    waitForRelease(BUTTON_A);
+  if (digitalRead(BUTTON_A) == HIGH) {   // Button 1: to 0 degrees
+    myServo.write(0);
+    Serial.println("Servo -> 0");
+    while (digitalRead(BUTTON_A) == HIGH) {
+      delay(10);                         // still held down: wait for the release
+    }
   }
-  if (digitalRead(BUTTON_B) == HIGH) {
-    moveTo(90);
-    waitForRelease(BUTTON_B);
+
+  if (digitalRead(BUTTON_B) == HIGH) {   // Button 2: to 90 degrees
+    myServo.write(90);
+    Serial.println("Servo -> 90");
+    while (digitalRead(BUTTON_B) == HIGH) {
+      delay(10);
+    }
   }
 }

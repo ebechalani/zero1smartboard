@@ -38,14 +38,13 @@ void loop() {
   float temperature = dht.readTemperature();   // degrees Celsius
   float humidity = dht.readHumidity();         // percent
 
-  if (isnan(temperature) || isnan(humidity)) {
+  if (isnan(temperature)) {                    // no answer from the sensor
     Serial.println("DHT22 error (is it plugged in?)");
-    return;
+  } else {
+    Serial.print("Temperature: ");
+    Serial.print(temperature, 1);   // 1 digit after the point
+    Serial.print(" C  Humidity: ");
+    Serial.print(humidity, 1);
+    Serial.println(" %");
   }
-
-  Serial.print("Temperature: ");
-  Serial.print(temperature, 1);   // 1 digit after the point
-  Serial.print(" C  Humidity: ");
-  Serial.print(humidity, 1);
-  Serial.println(" %");
 }

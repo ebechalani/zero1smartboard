@@ -6,7 +6,7 @@
  * small fake panel stands in (as in app-header.test.ts). Python hand-ins use the real Python
  * chunk and translator (one test makes its download fail).
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { EditorView } from '@codemirror/view';
 import { TICK_COST_MS, makeBoard, settle } from './helpers';
 import { isReviewFrame, mountApp, type App } from '../src/ui/app';
@@ -121,7 +121,6 @@ afterEach(() => {
   app = null;
   fake.panel = null;
   fake.panelFails = false;
-  vi.doUnmock('../src/ui/python-chunk');
   document.body.innerHTML = '';
   vi.restoreAllMocks();
   Reflect.deleteProperty(window, 'origin');
@@ -328,6 +327,8 @@ describe('review mode', () => {
     vi.doMock('../src/ui/python-chunk', () => {
       throw new TypeError('Failed to fetch dynamically imported module: python-chunk.js');
     });
+    // Only after this test: a doUnmock still waiting (from an afterEach) can overtake the doMock.
+    onTestFinished(() => void vi.doUnmock('../src/ui/python-chunk'));
     vi.resetModules();
     sandbox();
     spyStorage();

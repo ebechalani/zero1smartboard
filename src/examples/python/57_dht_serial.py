@@ -7,8 +7,8 @@ WHAT IT TEACHES
     sensor.humidity() give them.
   - Decimal numbers: f"{temperature:.1f}" shows one digit after the point.
   - try / except OSError: measure() raises OSError when the sensor does not
-    answer; the except part prints a message and "continue" starts the next
-    round of the loop.
+    answer, and the except part prints a message; the else part runs when it
+    did answer.
 
 PARTS AND PINS
   - DHT22 .............. D5  (DHT_PIN; external "DHT22" header, keep it
@@ -37,8 +37,7 @@ while True:
         sensor.measure()
     except OSError:            # the sensor did not answer
         print("DHT22 error (is it plugged in?)")
-        continue
-
-    temperature = sensor.temperature()   # degrees Celsius
-    humidity = sensor.humidity()         # percent
-    print(f"Temperature: {temperature:.1f} C  Humidity: {humidity:.1f} %")
+    else:
+        temperature = sensor.temperature()   # degrees Celsius
+        humidity = sensor.humidity()         # percent
+        print(f"Temperature: {temperature:.1f} C  Humidity: {humidity:.1f} %")

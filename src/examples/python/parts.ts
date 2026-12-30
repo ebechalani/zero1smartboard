@@ -65,7 +65,7 @@ export const PYTHON_PART_EXAMPLES: PythonExample[] = [
     id: '44_buzzer_led_10_times',
     title: 'Beep 10 times with the red LED',
     group: 'Buzzer',
-    description: 'A beep() function switches the buzzer and the red LED on (200 ms) and off (300 ms) together, exactly 10 times.',
+    description: 'The buzzer and the red LED switch on (200 ms) and off (300 ms) together, exactly 10 times: for _ in range(10).',
     python: buzzerLed10,
   },
 
@@ -81,7 +81,7 @@ export const PYTHON_PART_EXAMPLES: PythonExample[] = [
     id: '46_buttons_beeps',
     title: 'Buttons: short beep and long beep',
     group: 'Push Button',
-    description: 'A press of Button 1 gives one 100 ms beep, a press of Button 2 one 1 s beep, with def beep(ms=100); holding does not repeat.',
+    description: 'A press of Button 1 gives one 100 ms beep, a press of Button 2 one 1 s beep; holding does not repeat.',
     python: buttonsBeeps,
   },
 
@@ -145,7 +145,7 @@ export const PYTHON_PART_EXAMPLES: PythonExample[] = [
     id: '54_ultrasonic_beep_rate',
     title: 'Parking beeper: faster beeps when closer',
     group: 'Ultrasonic',
-    description: 'The buzzer beeps 50 ms, then waits 10 ms per centimetre, kept between 50 and 1000 ms with min() and max().',
+    description: 'The buzzer beeps 50 ms, then waits 10 ms per centimetre, kept between 50 and 1000 ms with two if.',
     python: ultrasonicBeepRate,
   },
 
@@ -177,7 +177,7 @@ export const PYTHON_PART_EXAMPLES: PythonExample[] = [
     id: '58_dht_servo_slow',
     title: 'Servo turns slowly when it is hot (above 28 °C)',
     group: 'DHT Sensor',
-    description: 'Above 28 C the servo turns slowly (one degree every 15 ms) from 0 to 180 degrees with turn_slowly(); otherwise it is at 0.',
+    description: 'Above 28 C the servo turns slowly (one degree every 15 ms) from 0 to 180 degrees with a for loop; otherwise it is at 0.',
     python: dhtServoSlow,
   },
 

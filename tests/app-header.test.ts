@@ -343,7 +343,8 @@ function rulesAt(width: number, height: number): CSSStyleRule[] {
   const rules: CSSStyleRule[] = [];
   for (const rule of Array.from(style.sheet!.cssRules)) {
     if (rule instanceof CSSMediaRule) {
-      if (window.matchMedia(rule.media.mediaText).matches) rules.push(...(Array.from(rule.cssRules) as CSSStyleRule[]));
+      // one query of a list is enough; happy-dom's matchMedia wants them one by one
+      if (rule.media.mediaText.split(',').some((query) => window.matchMedia(query.trim()).matches)) rules.push(...(Array.from(rule.cssRules) as CSSStyleRule[]));
     } else if ('selectorText' in rule) {
       rules.push(rule as CSSStyleRule);
     }
@@ -394,6 +395,42 @@ describe('header at 1366×768 and 1280×800 (docs/PYTHON.md §7.14)', () => {
     expect(cssValue(rules, root.querySelector('.z1-title-short')!, 'display')).toBe('inline');
     expect(Array.from(root.querySelectorAll('.z1-mode .z1-mode-btn'), (b) => b.textContent)).toEqual(['Code', 'Blocks', 'Python']);
     expect(root.querySelector('.z1-header')!.children).toHaveLength(4); // brand, mode switch, actions, run status
+  });
+
+  it('the "simulator was updated" bar takes a row of its own: the header and the page keep theirs', () => {
+    const root = start();
+    for (const [width, height, page] of [
+      [1366, 643, 'minmax(0, 1fr)'], // the page gets the height that is left
+      [390, 700, 'auto'], // a phone: the whole page scrolls
+    ]) {
+      const rules = rulesAt(Number(width), Number(height));
+      expect(cssValue(rules, root.querySelector('.z1-app')!, 'grid-template-rows'), `${width}×${height}`).toBe(`auto auto ${page}`);
+      expect(cssValue(rules, root.querySelector('.z1-header')!, 'grid-row'), `${width}×${height}`).toBe('2');
+      expect(cssValue(rules, root.querySelector('.z1-main')!, 'grid-row'), `${width}×${height}`).toBe('3');
+    }
+    expect(root.querySelector('.z1-app')!.firstElementChild).toBe(root.querySelector('[data-slot="update"]'));
+  });
+
+  it('has a compact inputs panel in the short windows of school laptops only (the fit itself is measured in Chromium)', () => {
+    const root = start();
+    const hint = root.querySelector('.z1-control-hint')!;
+    const main = root.querySelector('.z1-main')!;
+    // the height that everything but the board takes there, the header included
+    for (const [width, height, besideBoard] of [
+      [1366, 643, '331px'],
+      [1280, 585, '376px'], // the header has two rows
+      [1536, 730, '331px'],
+      [1536, 790, '331px'],
+      [1707, 830, '331px'],
+      [1366, 768, ''],
+      [1440, 900, ''],
+      [1920, 940, ''],
+      [390, 700, ''], // a phone: the columns are stacked and the page scrolls
+    ]) {
+      const rules = rulesAt(Number(width), Number(height));
+      expect(cssValue(rules, main, '--beside-board'), `${width}×${height}`).toBe(besideBoard);
+      expect(cssValue(rules, hint, 'display'), `${width}×${height}`).toBe(besideBoard ? 'none' : '');
+    }
   });
 
   it('at 1280×800 the actions get a row of their own under the brand, mode switch and run status, with all their labels', () => {
@@ -454,6 +491,9 @@ describe('header at 1366×768 and 1280×800 (docs/PYTHON.md §7.14)', () => {
     label(menuButton(root, 'share')).after(name);
     expect(cssValue(rulesAt(1366, 768), name, 'max-width')).toBe('8ch');
     expect(cssValue(rulesAt(1440, 900), name, 'max-width')).toBe('14ch');
+    // ... and takes the room of the small pictures in the mode switch (the element is there only with a name)
+    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/ui/style.css'), 'utf8');
+    expect(css).toMatch(/@media \(min-width: 1366px\) and \(max-width: 1899px\) \{\s*\.z1-header:has\(\.z1-handin-name\) \.z1-mode-btn::before \{\s*display: none;/);
     // The labels are only hidden: the names and the tooltips stay.
     expect(upload.getAttribute('aria-label')).toBe('Upload this sketch to the ZERO1 board');
     expect(upload.title).toBe('Compile in the browser and upload to the board over USB');
@@ -587,6 +627,23 @@ describe('header toolbar', () => {
     expect(share.textContent!.replace(/\s+/g, ' ').trim()).toBe('🔗 Share · Ali Khoury ▾');
     expect(share.getAttribute('aria-label')).toBe('Open the share menu (hand in as Ali Khoury)');
     expect(share.title).toBe('Share: copy the link, download an .ino file or hand in as Ali Khoury');
+  });
+
+  it('has a drawing in icons.css for every icon of the page', () => {
+    const root = start();
+    const css = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '../src/ui/icons.css'), 'utf8');
+    /** The selectors that are given a picture. */
+    const drawn = [...css.matchAll(/([^{}]+)\{\s*--icon: url\("data:image\/svg\+xml,[^"]+"\);\s*\}/g)].flatMap((m) => m[1].split(',').map((s) => s.trim()));
+    const has = (el: Element): boolean => drawn.some((selector) => el.matches(selector));
+    const icons = [...root.querySelectorAll<HTMLElement>('.z1-icon')];
+    expect(icons.length).toBeGreaterThan(12);
+    for (const icon of icons) expect(has(icon), `icon "${icon.dataset.icon}"`).toBe(true);
+    // the ones that the stylesheet puts before a text
+    for (const button of root.querySelectorAll<HTMLElement>('.z1-mode-btn, .z1-tab, [data-slot="examples"] > .z1-btn')) {
+      expect(has(button), `"${button.textContent!.trim()}"`).toBe(true);
+    }
+    // and no picture without a user
+    for (const selector of drawn.filter((s) => s !== ".z1-icon[data-icon='stop']")) expect(root.querySelector(selector), selector).not.toBeNull();
   });
 
   it('is exactly the Arduino IDE blank sketch', () => {
@@ -899,11 +956,14 @@ describe('run status', () => {
     app = mountApp(root, createZero1Board(clock), clock);
     const run = button(root, 'run');
     const face = () => run.textContent!.replace(/\s+/g, ' ').trim();
+    const icon = run.querySelector<HTMLElement>('.z1-icon')!;
     expect(face()).toBe('▶ Run');
+    expect(icon.dataset.icon).toBe('run');
     expect(run.classList.contains('is-stop')).toBe(false);
     const running = app!.run();
     await vi.waitFor(() => expect(status(root).dataset.status).toBe('running'));
     expect(face()).toBe('■ Stop');
+    expect(icon.dataset.icon).toBe('stop');
     expect(run.classList.contains('is-stop')).toBe(true);
     expect(run.getAttribute('aria-label')).toBe('Stop the sketch (Esc)');
     expect(run.title).toBe('Stop (Esc)');
@@ -911,6 +971,7 @@ describe('run status', () => {
     await running;
     await vi.waitFor(() => expect(status(root).dataset.status).toBe('stopped'));
     expect(face()).toBe('▶ Run');
+    expect(icon.dataset.icon).toBe('run');
     expect(run.classList.contains('is-stop')).toBe(false);
     expect(run.getAttribute('aria-label')).toBe('Run the sketch (Ctrl+Enter)');
   });

@@ -8,8 +8,7 @@
       what you type.
     - Serial.available() tells if something arrived; readStringUntil('\n')
       reads one whole line into a String.
-    - String helpers: trim() removes spaces and end-of-line characters,
-      toLowerCase() so that "ON" and "on" mean the same thing.
+    - trim() removes the spaces and end-of-line characters around the text.
     - Comparing Strings with == and choosing with if / else if / else.
 
   PARTS AND PINS
@@ -23,17 +22,19 @@
     - Type hello -> prints "You typed: hello" then "Unknown command. Try 'on' or 'off'."
 
   TRY THIS
+    - Type ON in capital letters: what happens? Add command.toLowerCase(); after
+      command.trim(); and try again.
     - Add a "blink" command that blinks the LED 3 times.
     - Add "green on" / "green off" for the green LED (A2).
 */
 
 const int LED_RED = A1;
 
-#line 30 "16_serial_echo.ino"
+#line 31 "16_serial_echo.ino"
 void setup();
-#line 36 "16_serial_echo.ino"
+#line 37 "16_serial_echo.ino"
 void loop();
-#line 30 "16_serial_echo.ino"
+#line 31 "16_serial_echo.ino"
 void setup() {
   pinMode(LED_RED, OUTPUT);
   Serial.begin(9600);
@@ -44,8 +45,7 @@ void loop() {
   // Is there something to read?
   if (Serial.available() > 0) {
     String command = Serial.readStringUntil('\n');   // read up to the end of the line
-    command.trim();          // remove spaces, \r and \n around the text
-    command.toLowerCase();   // "ON" becomes "on"
+    command.trim();                                  // remove spaces and \r around the text
 
     Serial.print("You typed: ");
     Serial.println(command);

@@ -5,8 +5,8 @@
     - A for loop counts the beeps: the same code, repeated exactly 10 times.
     - Two outputs driven together: the LED and the buzzer switch at the same
       moment, so you see and hear every beep.
-    - A small function (beep) keeps the code short and readable, and putting
-      the loop in setup() makes the program do its job once and stop.
+    - Code in setup() runs only once: the program does its job and stops,
+      because loop() is empty.
 
   PARTS AND PINS
     - Buzzer ............. D8
@@ -26,27 +26,22 @@ const int LED_RED = A1;
 const int ON_TIME = 200;    // milliseconds of light + sound
 const int OFF_TIME = 300;   // milliseconds of rest
 
-// One beep with the LED on, then a rest
-void beep() {
-  digitalWrite(LED_RED, HIGH);
-  digitalWrite(BUZZER, HIGH);
-  delay(ON_TIME);
-  digitalWrite(LED_RED, LOW);
-  digitalWrite(BUZZER, LOW);
-  delay(OFF_TIME);
-}
-
 void setup() {
   pinMode(BUZZER, OUTPUT);
   pinMode(LED_RED, OUTPUT);
   Serial.begin(9600);
 
-  for (int i = 1; i <= 10; i++) {
-    beep();
+  for (int i = 1; i <= 10; i++) {   // i goes 1, 2, 3, ... 10
+    digitalWrite(LED_RED, HIGH);    // light and sound on
+    digitalWrite(BUZZER, HIGH);
+    delay(ON_TIME);
+    digitalWrite(LED_RED, LOW);     // light and sound off
+    digitalWrite(BUZZER, LOW);
+    delay(OFF_TIME);
   }
   Serial.println("Done");
 }
 
 void loop() {
-  // Finished: everything happened in setup().
+  // Nothing here: everything happened once, in setup().
 }

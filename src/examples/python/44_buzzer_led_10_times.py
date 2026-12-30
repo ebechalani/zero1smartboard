@@ -5,8 +5,7 @@ WHAT IT TEACHES
   - A for loop counts the beeps: the same code, repeated exactly 10 times.
   - Two outputs driven together: the LED and the buzzer switch at the same
     moment, so you see and hear every beep.
-  - A small function (beep) keeps the code short and readable, and a
-    program without "while True:" does its job once and stops.
+  - A program without "while True:" does its job once and stops.
 
 PARTS AND PINS
   - Buzzer ............. D8  (BUZZER)
@@ -32,18 +31,12 @@ OFF_TIME = 300                 # milliseconds of rest
 buzzer = Pin(BUZZER, Pin.OUT)
 led = Pin(LED_RED, Pin.OUT)
 
-
-def beep():
-    """One beep with the LED on, then a rest."""
-    led.on()
+for _ in range(10):            # _ : a loop variable we do not need
+    led.on()                   # light and sound on
     buzzer.on()
     time.sleep_ms(ON_TIME)
-    led.off()
+    led.off()                  # light and sound off
     buzzer.off()
     time.sleep_ms(OFF_TIME)
-
-
-for _ in range(10):            # _ : a loop variable we do not need
-    beep()
 
 print("Done")                  # no "while True:": the program ends here

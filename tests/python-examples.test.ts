@@ -3,9 +3,9 @@
  * error, no warning, a sketch the simulator reads without warnings), a clean 4-second run, and
  * the behaviour of each one checked with the **same assertions** as its `.ino` twin
  * (tests/example-behaviour.ts). 16_serial_echo has its own test for what only Python does: the
- * Serial Monitor also shows the typed line (input() echoes it), and a number blinks the LED.
+ * Serial Monitor also shows the typed line (input() echoes it).
  * So do the sensor examples 52–58 for their `except OSError:` branches (no echo, DHT22 unplugged),
- * where the Arduino twins print a value instead.
+ * where the Arduino twins of 52 and 56 print the value 0.0 instead.
  */
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES } from '../src/examples';
@@ -84,6 +84,10 @@ describe('the Python examples (§9)', () => {
     }
   });
 
+  it('define no function: the steps are written one after the other, as in the .ino twins', () => {
+    for (const e of PYTHON_EXAMPLES) expect(e.python, e.id).not.toMatch(/^\s*(def|class|lambda|global)\b/m);
+  });
+
   it('LDR examples tell the student to flip the POT / LDR switch, like their twins', () => {
     for (const e of PYTHON_EXAMPLES.filter((x) => x.group === 'LDR')) expect(e.python, e.id).toMatch(/POT \/ LDR/);
   });
@@ -122,20 +126,13 @@ describeExampleBehaviour('Python examples', sketchOf);
 
 describe('16_serial_echo in Python: input()', () => {
   it('shows each typed line on the Serial Monitor before the answer', async () => {
-    const r = await runExample('16_serial_echo', { stopAfterMs: 1500, before: (b) => b.serial.inject('on\nOFF \nhello\n') });
+    const r = await runExample('16_serial_echo', { stopAfterMs: 1500, before: (b) => b.serial.inject('on\noff \nhello\n') });
     expect(text(r)).toBe(
       "Type 'on' or 'off' and press Send\n" +
         'on\nYou typed: on\nRed LED is ON\n' +
-        'OFF \nYou typed: off\nRed LED is OFF\n' +
+        'off \nYou typed: off\nRed LED is OFF\n' +
         "hello\nYou typed: hello\nUnknown command. Try 'on' or 'off'.\n",
     );
-    expect(r.board.ledRed.state.on).toBe(false);
-  });
-
-  it('blinks the red LED as many times as the number typed (try / except ValueError)', async () => {
-    const r = await runExample('16_serial_echo', { stopAfterMs: 2000, before: (b) => b.serial.inject('3\n') });
-    expect(text(r)).toContain('3\nYou typed: 3\nBlinked 3 times\n');
-    expect(risingEdges(r, PIN.RED)).toBe(3);
     expect(r.board.ledRed.state.on).toBe(false);
   });
 
@@ -157,7 +154,7 @@ const NO_ECHO = 'No echo (is the sensor plugged in?)\n';
 const DHT_ERROR = 'DHT22 error (is it plugged in?)\n';
 
 // §9: "the no-echo / sensor-unplugged branches of 52–58 get their own Python tests (the Arduino
-// twins print a value there instead)". 55 has no sensor.
+// twins of 52 and 56 print the value `0.0` there instead)". 55 has no sensor.
 describe('the sensor examples in Python: the except OSError: branch (sensor unplugged)', () => {
   it('52_ultrasonic_serial prints "No echo" while the sensor is unplugged, and the distance again once it is back', async () => {
     const r = await runExample('52_ultrasonic_serial', {

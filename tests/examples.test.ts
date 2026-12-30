@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import { EXAMPLES, EXAMPLE_GROUPS } from '../src/examples';
 import { transpile } from '../src/transpiler';
+import { findFunctions } from '../src/upload/toolchain/ino';
 import { EXAMPLE_BEHAVIOUR, behaviourKit, describeExampleBehaviour } from './example-behaviour';
 
 const inoSource = (id: string): string | undefined => EXAMPLES.find((e) => e.id === id)?.source;
@@ -67,6 +68,12 @@ describe('example manifest', () => {
       'Servo turns slowly when it is hot (above 28 °C)',
       'Buttons run the motor',
     ]);
+  });
+
+  it('every sketch has setup() and loop(), and no other function', () => {
+    for (const e of EXAMPLES) {
+      expect(findFunctions(e.source).map((f) => f.name), e.id).toEqual(['setup', 'loop']);
+    }
   });
 
   it('LDR sketches tell the student to flip the POT / LDR switch', () => {

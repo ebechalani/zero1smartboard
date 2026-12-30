@@ -18,7 +18,8 @@
  * workers, no toolchain published with the site), a click explains why and what to do
  * instead: a hidden button could not be found, and said nothing about the reason.
  */
-import { createUploadDialog, type UploadDialog, type UploadPayload } from './ui/upload-dialog';
+import { createUploadDialog, type UploadDialog, type UploadMonitor, type UploadPayload } from './ui/upload-dialog';
+import type { BoardPorts } from './serial/board-ports';
 import { UploadService, detectUploadSupport, type UploadServiceLike, type UploadSupport } from './service';
 import { createUnsupportedDialog, type UnsupportedDialog } from './ui/unsupported-dialog';
 import type { ConsoleMessage } from '../types';
@@ -28,7 +29,10 @@ export type { UploadServiceLike, UploadSupport, UnsupportedReason, UploadOptions
 export { createUploadDialog, HELP_TEXT, sizeText, describeError } from './ui/upload-dialog';
 export { createUnsupportedDialog, UNSUPPORTED_ADVICE, UNSUPPORTED_FALLBACK } from './ui/unsupported-dialog';
 export type { UnsupportedDialog } from './ui/unsupported-dialog';
-export type { UploadDialog, UploadDialogOptions, UploadPayload, UploadStage } from './ui/upload-dialog';
+export type { UploadDialog, UploadDialogOptions, UploadMonitor, UploadPayload, UploadStage } from './ui/upload-dialog';
+export { BoardPorts } from './serial/board-ports';
+export { BoardSerial, DEFAULT_BAUD } from './serial/board-serial';
+export type { BoardLine } from './serial/board-serial';
 export { UploadError } from './serial/errors';
 export type { UploadErrorCode } from './serial/errors';
 
@@ -45,6 +49,10 @@ export interface InstallUploadButtonOptions {
   /** Compile errors and upload results, for the app console. */
   onConsole?(message: ConsoleMessage): void;
   toast?(text: string): void;
+  /** The boards this page may talk to, shared with the Serial Monitor (default: the service's own). */
+  ports?: BoardPorts;
+  /** The Serial Monitor, when it can read the real board: an upload borrows its port, and Done leads to it. */
+  monitor?: UploadMonitor;
   /** A ready service (tests); default: a real UploadService once support is detected. */
   service?: UploadServiceLike;
   /** Feature detection override (tests); default: detectUploadSupport(). */
@@ -104,8 +112,8 @@ export function installUploadButton(options: InstallUploadButtonOptions): Instal
     .then((result) => {
       if (disposed) return result;
       if (result.ok) {
-        service ??= new UploadService({ manifest: result.manifest });
-        dialog = createUploadDialog(options.parent, { service, onConsole: options.onConsole });
+        service ??= new UploadService({ manifest: result.manifest, ports: options.ports });
+        dialog = createUploadDialog(options.parent, { service, onConsole: options.onConsole, monitor: options.monitor });
       }
       support = result;
       if (clickPending) {

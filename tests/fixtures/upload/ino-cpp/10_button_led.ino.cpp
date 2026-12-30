@@ -43,15 +43,18 @@ void setup() {
 }
 
 void loop() {
-  // Button 1 -> red LED, written the long way with if / else
+  // Button 1 -> red LED
   if (digitalRead(BUTTON_A) == HIGH) {
-    digitalWrite(LED_RED, HIGH);     // pressed: LED on
+    digitalWrite(LED_RED, HIGH);       // pressed: LED on
   } else {
-    digitalWrite(LED_RED, LOW);      // not pressed: LED off
+    digitalWrite(LED_RED, LOW);        // not pressed: LED off
   }
 
-  // Button 2 -> green LED, written the short way:
-  // digitalRead() gives HIGH or LOW, exactly what digitalWrite() needs
-  digitalWrite(LED_GREEN, digitalRead(BUTTON_B));
+  // Button 2 -> green LED
+  if (digitalRead(BUTTON_B) == HIGH) {
+    digitalWrite(LED_GREEN, HIGH);
+  } else {
+    digitalWrite(LED_GREEN, LOW);
+  }
 }
 

@@ -3,9 +3,7 @@
   --------------------------------------------------------
   WHAT IT TEACHES
     - An input (a button) that triggers an output (the buzzer).
-    - A "beep" is just HIGH, a delay, LOW: the delay sets the length. The
-      same function beep() makes a short or a long sound depending on the
-      number we give it.
+    - A "beep" is just HIGH, a delay, LOW: the delay sets the length.
     - Waiting for the button to be RELEASED: one press = one beep, even if
       you keep the button held down.
 
@@ -32,20 +30,6 @@ const int BUZZER = 8;
 const int SHORT_BEEP = 100;   // milliseconds
 const int LONG_BEEP = 1000;   // milliseconds
 
-// Sounds the buzzer for ms milliseconds
-void beep(int ms) {
-  digitalWrite(BUZZER, HIGH);
-  delay(ms);
-  digitalWrite(BUZZER, LOW);
-}
-
-// Waits until the button is not pressed any more
-void waitForRelease(int button) {
-  while (digitalRead(button) == HIGH) {
-    delay(10);   // still held: check again in a moment
-  }
-}
-
 void setup() {
   pinMode(BUTTON_A, INPUT);
   pinMode(BUTTON_B, INPUT);
@@ -53,13 +37,21 @@ void setup() {
 }
 
 void loop() {
-  if (digitalRead(BUTTON_A) == HIGH) {
-    beep(SHORT_BEEP);
-    waitForRelease(BUTTON_A);
+  if (digitalRead(BUTTON_A) == HIGH) {     // Button 1: a short beep
+    digitalWrite(BUZZER, HIGH);
+    delay(SHORT_BEEP);
+    digitalWrite(BUZZER, LOW);
+    while (digitalRead(BUTTON_A) == HIGH) {
+      delay(10);                           // still held down: wait for the release
+    }
   }
 
-  if (digitalRead(BUTTON_B) == HIGH) {
-    beep(LONG_BEEP);
-    waitForRelease(BUTTON_B);
+  if (digitalRead(BUTTON_B) == HIGH) {     // Button 2: a long beep
+    digitalWrite(BUZZER, HIGH);
+    delay(LONG_BEEP);
+    digitalWrite(BUZZER, LOW);
+    while (digitalRead(BUTTON_B) == HIGH) {
+      delay(10);
+    }
   }
 }

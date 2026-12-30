@@ -61,9 +61,9 @@ src/
     led.ts rgb.ts buzzer.ts sevenseg.ts motor.ts servo.ts potldr.ts
     button.ts dht.ts ultrasonic.ts lcd.ts index.ts                          [peripherals]
   ui/
-    board-view.ts board-svg.ts  interactive SVG board                       [board-svg]
+    board-view.ts board-svg.ts board-scene.ts  the board: state and clicks, drawing, 3D stage [board-svg]
     app.ts editor.ts serial-monitor.ts pinmap.ts console-panel.ts
-    controls.ts settings.ts menu.ts examples-menu.ts audio.ts style.css     [ui-app]
+    controls.ts settings.ts menu.ts examples-menu.ts audio.ts style.css icons.css [ui-app]
     arduino-ide-dialog.ts sketch-file.ts                                    [ui-app]
     handin-dialog.ts            the student side of the class platform      [ui-app / B]
   python/                       Python mode's translator: Python → Arduino sketch (§14)  [Python A]
@@ -508,9 +508,19 @@ UNO reference; a few specifics:
   (`ctx.console`) if the pin was never set to OUTPUT: "digitalWrite(pin) but pinMode(pin, OUTPUT) was never called".
 - `delay(ms)`: `await clock.sleep(ms, signal)` then `throwIfStopped()`. The
   decimal part is dropped like the `unsigned long` parameter does
-  (`delay(497.4)` waits 497 ms); clamp negative to 0. `delayMicroseconds(us)`:
-  sleep(trunc(us)/1000).
-- `millis()` = `Math.floor(clock.now())`, `micros()` = `clock.micros()` (both wrapped `__u32`).
+  (`delay(497.4)` waits 497 ms); clamp negative to 0. A delay may end a little too
+  late (a timer waits until the page has drawn its frame), and a loop of `delay(15)`
+  must keep its speed on a slow computer all the same. So where the same delay of 2 to
+  30 ms comes again and again, the sketch's own time goes on from the end of each one,
+  up to 50 ms behind the clock, and the next ones are cut until it has caught up. Every
+  other delay lasts its full time, and so does the one after an output jumped: went on or
+  off, played another note, became a lot brighter or darker (`outputsOf()`). So a flash,
+  a beep, the pause after it and a trigger pulse are never cut; a servo sweep, a fade, a
+  rainbow and a siren glide, and keep their speed.
+  `delayMicroseconds(us)`: sleep(trunc(us)/1000).
+- `micros()` = the sketch's own time, `millis()` = `Math.floor(micros() / 1000)` (both
+  wrapped `__u32`): in a loop of `delay(15)`, `millis()` goes on by 15 with each, as on
+  the board. Otherwise it is `clock.micros()`.
 - `tone(pin, freq, duration?)`: board.tone; if duration given, schedule
   `noTone(pin)` after `duration` ms via `clock.sleep` (do not await it; cancel
   if another tone starts). `noTone(pin)`.
@@ -789,9 +799,16 @@ and re-registers the LCD if the address changed.
 ### 8.1 Layout
 
 Single page, light theme with the PCB purple as the accent (page background
-`#f5f3fa`, white cards, borders `#e2dcee`, accent `#7c3aed`, text `#1e1633`,
-muted text `#5f5878`, monospace for code and serial; every text colour meets
-WCAG AA on its background). Responsive grid:
+`#f1edfb` with a soft light from two corners, white cards, borders `#e2dcee`,
+accent `#7c3aed`, text `#1e1633`, muted text `#5f5878`, monospace for code and
+serial; every text colour meets WCAG AA on its background). Depth is part of the
+look (`style.css`): a button is a key that stands on its edge (`--face`, `--rim`,
+`--lip`) and goes down when pressed, a segmented switch is a tray with one raised
+segment, the run status is a small display with a lamp, and the board is a 3D
+model on its stage (§8.2). The icons are drawn by `icons.css` in the colour of the
+text around them (`data-icon`, or the `data-slot` of a tab or mode button); the
+characters in the markup (▶, 📂, ⚙ …) stay for a page without styles. No
+`backdrop-filter`: it would redraw the whole page on every frame. Responsive grid:
 
 ```
 ┌─────────────────────────────────────────────────────────────────────┐
@@ -804,8 +821,8 @@ WCAG AA on its background). Responsive grid:
 │                                Download .py / Download blocks (.json) · │
 │                                Download .ino                            │
 ├───────────────────────────────┬─────────────────────────────────────┤
-│ board SVG (scales to fit)     │ tabs: Code | Serial Monitor |       │
-│                               │       Pin Map | Generated JS        │
+│ board in 3D    [3D | Flat]    │ tabs: Code | Serial Monitor |       │
+│ (drag it to turn it)          │       Pin Map | Generated JS        │
 │ inputs panel:                 │                                     │
 │  POT slider · LDR light · DHT │  (CodeMirror editor fills the tab)  │
 │  temp/humidity · distance ·   │                                     │
@@ -813,7 +830,11 @@ WCAG AA on its background). Responsive grid:
 │                               │ console (errors/warnings, status)   │
 └───────────────────────────────┴─────────────────────────────────────┘
 ```
-Below 1000 px width the columns stack (board on top). The header (brand,
+Below 1000 px width the columns stack (board on top). In a short window (up to
+757 px high, more on wide screens; Chrome on a 1366×768 laptop leaves some
+640 px) the inputs panel is compact and the board gives way (to 80 % of its width
+at most), so that the board and every input are seen without scrolling, from
+1366×600 up. The header (brand,
 Code | Blocks switch, the actions, run status) is one row from 1366 px wide
 (up to 1439 px the Settings button shows only its ⚙; the run status texts
 stay short, e.g. "2 errors", "Error at 1523 ms"); narrower, the actions
@@ -844,15 +865,54 @@ while a name is remembered the Share button reads "Share · Ali Khoury" (the
 name part is cut at 14ch with an ellipsis, the `aria-label` and `title` have
 it whole).
 
-### 8.2 Board view (`board-view.ts`, `board-svg.ts`) — owner: board-svg
+### 8.2 Board view (`board-view.ts`, `board-svg.ts`, `board-scene.ts`) — owner: board-svg
 
 ```ts
-export interface BoardView { update(): void; destroy(): void; }
-export function createBoardView(container: HTMLElement, board: Zero1Board): BoardView;
+export interface BoardView { update(): void; pulseRx(): void; destroy(): void; }
+export function createBoardView(container: HTMLElement, board: Zero1Board, options?: BoardSceneOptions): BoardView;
+export function createBoardScene(container: HTMLElement, markup: string, options?: BoardSceneOptions): BoardScene; // { world, destroy() }
 ```
-- `board-svg.ts` exports `BOARD_SVG: string` (a `viewBox="0 0 1000 500"`
-  drawing built from `docs/PINOUT.md` "Physical layout", with stable `id`s on
-  every dynamic element) plus `BOARD_IDS` constants.
+- `board-svg.ts` exports `BOARD_MARKUP: string`, the drawing built from
+  `docs/PINOUT.md` "Physical layout", plus the `BOARD_IDS` constants: stable `id`s
+  on every dynamic element.
+- **The 3D view is a paper model** (CSS transforms, no WebGL, no library; it runs
+  on school laptops and every part stays an element with an id). The first `<svg>`
+  (`viewBox="0 0 1000 500"`) is the PCB with its print and every control the
+  keyboard can reach. What stands on it is a *pile* of small transparent sheets: the
+  outline of the part again and again in the colour of its sides (`slices`), and the
+  part seen from above (`face`) on top. `style.css` puts the sheets above each other
+  (`--z`, 3 units apart) and turns one element, `.z1-world`. Each sheet is only as
+  large as its part (`Area`): with sheets across the whole board, a computer without
+  a graphics card moved a hundred times the pixels (3 frames per second instead of 25).
+  Every length of the scene is in board units, `calc(n * var(--u))`: `--u` is a
+  thousandth of the stage's width, `0.1cqw`, which `board-scene.ts` sets in pixels
+  where the browser has no container units (Safari 15).
+- What a mouse can hit above the PCB carries `data-for="<id of the control>"` and
+  acts for that control (`hitFor`); a part that turns or slides together with
+  another has `data-with`; the sheets of a module that can be unplugged have
+  `data-plug`, hidden while `.z1-world` has `data-servo="off"` (or `ultrasonic`,
+  `dht`): its dashed outline on the PCB remains.
+- When the hand moves by a pixel, a press and its release can fall on two sheets of
+  the same control; the browser then gives the click to neither, but to `.z1-world`.
+  `board-view.ts` hands it to that control. A clicked switch also takes the keyboard
+  focus: the sheet above the PCB, which was clicked, cannot have it.
+- `board-scene.ts` holds the stack: leaning back 24° at rest, a few degrees after the
+  mouse, turned by dragging an empty part (a press on a control never turns it),
+  **Reset view** or a double-click puts it back. The board is made smaller as it turns
+  so that all of it stays on the stage (`fittingSize`, with the camera of
+  `.z1-camera`). **Flat** hides the slices and the shadows and lays the faces on the
+  PCB: the plain drawing from above. The choice is kept in `z1.board-view` (not in
+  the review frame: `persist: false`, no storage at all). The board keeps still while
+  the mouse is on a control (it would slip away from under it) and for people who
+  asked for less motion; it stops following for good when most of 24 frames took
+  more than 50 ms (and goes back to rest when the mouse leaves, not under it).
+- A finger that scrolls the page over the board does not turn it (`pointercancel`
+  puts it back). Controls have `touch-action: none` and `display: block`, without
+  which it does nothing on an SVG group.
+- For a screen reader the PCB sheet is the board: what `hitFor` makes, and every
+  sheet without words, is `aria-hidden` (else each part is there three times).
+- Keep `filter`, `opacity` below 1 and `overflow` off `.z1-world` and the button
+  caps: each of them makes the browser flatten what is inside.
 - `update()` (called every animation frame by the app) reads
   `board.pins` and peripheral `state`s and patches the DOM: LED glow (opacity +
   radial glow filter), RGB fill colour, buzzer sound-wave arcs when `freq`,
@@ -866,8 +926,9 @@ export function createBoardView(container: HTMLElement, board: Zero1Board): Boar
   the sketch is running (pass a `running` flag through `board`? no — read
   `document.body.dataset.running`, set by the app), UNO section.
 - Interactions (pointer + keyboard): Button 1/2 (`pointerdown` → `press()`,
-  `pointerup/leave/cancel` → `release()`; keys `1`/`2` while the board has
-  focus or globally when no input is focused), potentiometer knob (drag
+  `pointerup/leave/cancel` → `release()`, 80 ms after the press at the earliest: a
+  tap on a touchpad sends both at once, and no sketch would see it; keys `1`/`2`
+  while the board has focus or globally when no input is focused), potentiometer knob (drag
   vertically or horizontally, wheel; ±1023 range; calls `setPot`), POT/LDR
   switch (click toggles `setSource`), Backlight switch (click →
   `setBacklightSwitch`), clicking the LDR opens nothing (light lives in the
@@ -1029,8 +1090,11 @@ export function createBoardView(container: HTMLElement, board: Zero1Board): Boar
   select (No line ending / Newline / Carriage return / Both; default
   Newline; in Python mode forced to Newline and disabled, `forceNewline()`,
   the student's choice comes back in the other modes), baud label ("9600 baud" from `Serial.begin`, display only).
-  Output arrives via `board.serial.onTx`. Show a hint when the sketch printed
-  nothing yet. The hint and the send box name what prints and reads
+  Two sources, each with its own output, and a switch at the top: **Simulation**
+  (output via `board.serial.onTx`) and **Real board**, the board on the USB cable
+  (`BoardSerial`, docs/UPLOAD.md §7: Connect, speed, reconnect, Upload borrows
+  the port). Run shows the simulation, unless the real board is being read.
+  Show a hint when the sketch printed nothing yet. The hint and the send box name what prints and reads
   (`setWords()`, the mode's `runWords.serial`): the sketch and
   `Serial.println("Hello");` in Code and Blocks mode, "your program" and
   `print("Hello")` in Python mode. Output while the tab is hidden puts a dot on the tab (its
@@ -1048,10 +1112,12 @@ export function createBoardView(container: HTMLElement, board: Zero1Board): Boar
   current mode ("Go to line N in the Python program" / "… in the sketch").
   A message may end with an action button (the print() hint).
 - Inputs panel (`controls.ts`): POT slider (0..1023, two-way with the knob),
-  LDR light slider (0..100 %) with sun/moon icons, DHT temperature (-40..80)
-  and humidity (0..100) sliders, ultrasonic distance slider (2..400 cm),
-  checkboxes "Servo plugged", "Ultrasonic plugged", "DHT22 plugged",
-  "Mute buzzer".
+  LDR light slider (0..100 %), DHT temperature (-40..80) and humidity (0..100)
+  sliders, ultrasonic distance slider (2..400 cm), each a tile with the icon and
+  the colour of its sensor (`data-control`), its track filled up to the thumb
+  (`--at`, 0 to 1); switches "Servo plugged", "Ultrasonic plugged", "DHT22
+  plugged", "Mute buzzer" (checkboxes); the badge "A3 reads: POT ⇄" flips the
+  POT/LDR switch.
 - Settings (`settings.ts`, a dialog opened by Settings ▾ → Board settings…):
   the `BoardConfig` options with plain explanations, persisted to
   `localStorage` (`z1.config`), applied via `board.applyConfig`.
@@ -1064,7 +1130,9 @@ export function createBoardView(container: HTMLElement, board: Zero1Board): Boar
   dialog), and Esc is ignored while a header menu is open (it closes the menu).
 - Header (docs/PYTHON.md §7.14): at 1366–1439 px the Settings and Arduino IDE
   buttons show their icons only (`aria-label` and tooltip unchanged), so
-  brand, mode switch, the actions and the run status stay on one row.
+  brand, mode switch, the actions and the run status stay on one row. Up to
+  1899 px a remembered student name after "Share" takes the room of the small
+  pictures in the mode switch.
   Upload to board is always shown, except in the review frame (where uploading
   cannot work, a click opens `src/upload/ui/unsupported-dialog.ts`: why, and what
   to do). While it is shown, from 1366 to 1759 px it reads "⬆ Upload" (tinted,
@@ -1134,28 +1202,29 @@ export interface Example { id: string; title: string; group: string; description
 export const EXAMPLES: Example[];
 ```
 (`source` imported with `?raw`). Groups & sketches (write them in the style a
-teacher would show a beginner: comments, constants for pins, small functions):
+teacher would show a beginner: comments, constants for pins, and only `setup()`
+and `loop()`, no other function; tests/examples.test.ts checks it):
 
 1. **Outputs** — `01_blink_red.ino` (red LED on A1 blinks 1 Hz);
    `02_traffic_lights.ino` (red/green alternate + built-in L);
-   `03_buzzer_melody.ino` (tone() melody on D8, note table);
-   `04_rgb_rainbow.ino` (NeoPixel on D9, hue cycle with ColorHSV);
+   `03_buzzer_melody.ino` (tone() + delay() melody on D8, note by note, four `for` loops);
+   `04_rgb_rainbow.ino` (NeoPixel on D9, three `for` loops mix red, green and blue);
    `05_seven_segment_counter.ino` (74HC595 digit counts 0-9, digits table,
    shiftOut, MSBFIRST);
    `06_servo_sweep.ino` (Servo on D4 sweep 0-180);
    `07_dc_motor.ino` (motor via A0, on 2 s / off 2 s).
 2. **Inputs** — `10_button_led.ino` (button A lights red, button B lights green);
-   `11_button_toggle.ino` (edge detection + debounce toggles LED);
+   `11_button_toggle.ino` (one press toggles the LED: wait for the release, short delay as debounce);
    `12_potentiometer_serial.ino` (reads A3, prints value and voltage, uses map);
    `13_ldr_night_light.ino` (threshold turns LED on when dark; explains the POT/LDR switch);
    `14_dht22_serial.ino` (temperature/humidity every 2 s, isnan check);
    `15_ultrasonic_distance.ino` (trig/echo with pulseIn, cm formula);
    `16_serial_echo.ino` (reads the Serial Monitor, echoes and reacts to commands `on`/`off`).
-3. **Display** — `20_lcd_hello.ino` (LiquidCrystal_I2C 0x27, init, backlight, setCursor, print, millis counter);
+3. **Display** — `20_lcd_hello.ino` (LiquidCrystal_I2C 0x27, init, backlight, setCursor, print, seconds counter);
    `21_lcd_custom_char.ino` (createChar heart + degree symbol with temperature).
 4. **Projects** — `30_parking_sensor.ino` (ultrasonic + buzzer beep rate + RGB colour);
    `31_greenhouse.ino` (DHT22 + LCD + motor as fan + red LED alarm);
-   `32_reaction_game.ino` (buttons + 7-segment countdown + buzzer + Serial score);
+   `32_reaction_game.ino` (buttons + 7-segment countdown + buzzer, prints the reaction time);
    `33_dimmer.ino` (potentiometer → servo angle + RGB brightness + 7-seg level 0-9);
    `34_i2c_scanner.ino` (Wire scanner printing found addresses — expected 0x27).
 
@@ -1398,7 +1467,7 @@ normalize → tokenize (tokens.ts) → parse (parser.ts, ast.ts)   syntax errors
   chunk carries it, the other 32 are a lazy chunk of their own (`src/ui/python-examples-chunk.ts`). Each has the id, title and group of its `.ino` twin, a
   module docstring with the twin's four header sections in Python words, the twin's behaviour,
   and translates with no warning. The sensor examples 52–58 catch `OSError` (no echo, DHT22
-  unplugged) where their twins print a value; those branches have Python-only tests.
+  unplugged) where the twins of 52 and 56 print `0.0`; those branches have Python-only tests.
 - **Tests.** `python-tokens`, `python-parser`, `python-resolve`, `python-flow`, `python-kinds`,
   `python-errors` (the §5 table and its meta-tests), `python-api`, `python-reserved`,
   `python-emit` (goldens `tests/fixtures/python/<case>.py` → `<case>.ino`, `UPDATE_GOLDEN=1`

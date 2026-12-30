@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardConfig, IBoard, PinState } from '../src/types';
 import { DEFAULT_BOARD_CONFIG, PIN_COUNT } from '../src/types';
 import type { Zero1Board } from '../src/zero1';
-import { SKETCH_SERIAL_WORDS, applyLineEnding, createSerialMonitor, detectBaud, type LineEnding } from '../src/ui/serial-monitor';
+import { SKETCH_SERIAL_WORDS, applyLineEnding, createSerialMonitor, detectBaud, usesSerial, type LineEnding } from '../src/ui/serial-monitor';
 import { codeFromHash, decodeShareCode, encodeShareCode } from '../src/ui/editor';
 import { CONFIG_STORAGE_KEY, createSettingsDialog, loadConfig, sanitizeConfig, saveConfig } from '../src/ui/settings';
 import { PIN_MAP_ROWS, createPinMap, describePinValue } from '../src/ui/pinmap';
@@ -66,8 +66,27 @@ describe('serial monitor line endings', () => {
 
   it('detects the baud rate from Serial.begin', () => {
     expect(detectBaud('void setup() { Serial.begin(115200); }')).toBe(115200);
-    expect(detectBaud('void setup() { Serial . begin ( 57600 ); }')).toBe(57600);
-    expect(detectBaud('void setup() {}')).toBe(9600);
+    expect(detectBaud('void setup() { Serial . begin ( 57600UL ); }')).toBe(57600);
+    expect(detectBaud('void setup() {}')).toBeNull();
+    expect(detectBaud('void setup() { Serial.begin(speed()); }')).toBeNull();
+  });
+
+  it('takes the speed the sketch really runs with: not one in a comment or a text, nor of another object', () => {
+    const begin = 'void setup() {\n  Serial.begin(9600);\n}';
+    for (const before of ['// Serial.begin(115200);\n', '/* Serial.begin(115200);\n */', 'const char* s = "Serial.begin(115200);";\n', 'void a() { mySerial.begin(38400); }\n', "char q = '\"'; // Serial.begin(115200);\n"]) {
+      expect(detectBaud(before + begin), before).toBe(9600);
+    }
+    expect(usesSerial('// Serial.begin(9600);\nvoid setup() {}')).toBe(false);
+    expect(usesSerial('void setup() { mySerial.begin(9600); }')).toBe(false);
+    expect(usesSerial('// "\nvoid setup() { Serial.begin(9600); }')).toBe(true);
+  });
+
+  it('looks up a constant with the speed', () => {
+    const setup = 'void setup() { Serial.begin(BAUD); }';
+    for (const constant of ['#define BAUD 115200', '# define BAUD (115200) // fast', 'const long BAUD = 115200;', 'constexpr unsigned long BAUD=115200UL;']) {
+      expect(detectBaud(`#define BAUDS 300\n// BAUD = 1200\n${constant}\n${setup}`), constant).toBe(115200);
+    }
+    expect(detectBaud(setup)).toBeNull();
   });
 });
 
@@ -103,7 +122,7 @@ describe('serial monitor output', () => {
       'Text to send to the sketch',
       'Send text to the sketch',
     ]);
-    monitor.setWords({ hint: ['Use ', { code: 'print("<b>")' }, ' here.'], placeholder: 'p', inputLabel: 'i', sendLabel: 's' });
+    monitor.setWords({ ...SKETCH_SERIAL_WORDS, hint: ['Use ', { code: 'print("<b>")' }, ' here.'], placeholder: 'p', inputLabel: 'i', sendLabel: 's' });
     expect(hint.innerHTML).toBe('Use <code>print("&lt;b&gt;")</code> here.'); // text, never markup
     expect([input.placeholder, input.getAttribute('aria-label'), send.getAttribute('aria-label')]).toEqual(['p', 'i', 's']);
     monitor.append('x');
@@ -350,6 +369,26 @@ describe('inputs panel', () => {
     mute.checked = true;
     mute.dispatchEvent(new Event('change'));
     expect(muted).toEqual([true]);
+  });
+
+  it('colours each slider up to its thumb and gives it the icon of its sensor', () => {
+    const fake = fakeBoard();
+    const controls = createControls(mount(), fake as unknown as Zero1Board, { initialMuted: false, onMuteChange: () => {} });
+    const slider = (id: string) => document.querySelector<HTMLInputElement>(`#z1-input-${id}`)!;
+    const at = (id: string) => Number(slider(id).style.getPropertyValue('--at'));
+    expect(at('pot')).toBeCloseTo(512 / 1023, 2);
+    expect(at('temperature')).toBeCloseTo((24 + 40) / 120, 2); // from -40 to 80 °C
+    slider('humidity').value = '100';
+    slider('humidity').dispatchEvent(new Event('input'));
+    expect(at('humidity')).toBe(1);
+    fake.potLdr.setPot(0); // the knob on the board
+    controls.refresh();
+    expect(at('pot')).toBe(0);
+    for (const row of document.querySelectorAll<HTMLElement>('.z1-control')) {
+      expect(row.querySelector<HTMLElement>('.z1-control-icon .z1-icon')!.dataset.icon).toBe(row.dataset.control);
+      expect(row.querySelector('.z1-control-icon')!.getAttribute('aria-hidden')).toBe('true');
+      expect(row.title).toBe(row.querySelector('.z1-control-hint')?.textContent ?? ''); // where the line is hidden, the tooltip has it
+    }
   });
 
   it('flips the POT/LDR switch from the badge and greys out the unused slider', () => {

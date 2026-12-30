@@ -48,17 +48,16 @@ void loop() {
   float humidity = dht.readHumidity();           // in %
   float temperature = dht.readTemperature();     // in degrees Celsius
 
-  // When the sensor does not answer, the library returns NaN (Not a Number)
-  if (isnan(humidity) || isnan(temperature)) {
+  if (isnan(temperature)) {
+    // No answer from the sensor: the library gives NaN (Not a Number)
     Serial.println("Error: no answer from the DHT22 (is it plugged in?)");
-    return;   // leave loop() now; it will be called again
+  } else {
+    Serial.print("Temperature: ");
+    Serial.print(temperature, 1);   // 1 digit after the point
+    Serial.print(" C   ");
+    Serial.print("Humidity: ");
+    Serial.print(humidity, 1);
+    Serial.println(" %");
   }
-
-  Serial.print("Temperature: ");
-  Serial.print(temperature, 1);   // 1 digit after the point
-  Serial.print(" C   ");
-  Serial.print("Humidity: ");
-  Serial.print(humidity, 1);
-  Serial.println(" %");
 }
 

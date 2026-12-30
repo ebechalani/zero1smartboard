@@ -3,7 +3,7 @@
  * constant a sketch can use without including a library, from `pinMode()`
  * to `map()` and `random()`. `createCoreApi(ctx)` builds one set per sketch run.
  */
-import type { IBoard, PinMode, RuntimeContext } from '../types';
+import { PIN_COUNT, Z1, type IBoard, type PinMode, type RuntimeContext } from '../types';
 import { assertPin, pinName } from './board';
 import { __ftoi, __idiv, __u16, __u32, __u8, toNumber } from './helpers';
 import { SketchAbort, SketchError } from './values';
@@ -57,6 +57,20 @@ export const CORE_CONSTANTS: Readonly<Record<string, number>> = {
 };
 
 const DEFAULT_PULSEIN_TIMEOUT_US = 1_000_000;
+/**
+ * The longest delay() that can be a step of a loop: a servo sweep, a fade, a check of the buttons. The
+ * browser wakes the sketch only after it has drawn its frame, a few milliseconds late, and on a slow
+ * computer a servo swept at half its speed. So a loop that waits the same short time again and again
+ * makes up for it: the sketch's own time, which millis() tells, goes on from the end of each step, and
+ * the next steps are cut until it has caught up with the clock. Every other delay() has its full length,
+ * and so has the one after an output jumped, for example on or off: a flash, a beep, the pause after it.
+ */
+const STEP_DELAY_MS = 30;
+/** The sketch is never further behind the clock: a page that stood still for a second does not run a second of the sketch at once. */
+const MAX_BEHIND_MS = 50;
+/** The largest change of an output that is no jump: of the 255 steps of brightness, and for a tone the part of its frequency (a semitone is 0.056). */
+const BRIGHTNESS_GLIDE = 64;
+const TONE_GLIDE = 0.05;
 const RANDOM_MAX = 0x7fffffff;
 /** Only these two UNO pins have external interrupts (INT0, INT1). */
 const INTERRUPT_PINS: Readonly<Record<number, number>> = { 2: 0, 3: 1 };
@@ -73,6 +87,52 @@ export function setServoAttachedCount(board: IBoard, n: number): void {
 /** How many `Servo` objects are attached on `board` (0 when none). */
 export function getServoAttachedCount(board: IBoard): number {
   return servoAttachedCounts.get(board) ?? 0;
+}
+
+/** What delay() has to know about the outputs of a board. */
+interface Outputs {
+  /** Whether one jumped since the last delay() began: went on or off, played another note, became a lot brighter or darker. A fade, a rainbow and a siren glide. */
+  jumped: boolean;
+}
+
+const outputsOfBoards = new WeakMap<IBoard, Outputs>();
+
+/** The outputs of `board`, watched by one listener, however many sketches run on it. */
+function outputsOf(board: IBoard): Outputs {
+  const known = outputsOfBoards.get(board);
+  if (known) return known;
+  const outputs: Outputs = { jumped: false };
+  /** The brightness of each pin (HIGH is 255), then of the red, green and blue of the RGB LED, and last the frequency of the tone. */
+  const values: number[] = [];
+  const RGB = PIN_COUNT;
+  const TONE = PIN_COUNT + 3;
+  const set = (output: number, value: number, glide: number): void => {
+    const before = values[output] ?? 0;
+    if (Math.abs(value - before) > glide || !value !== !before) outputs.jumped = true;
+    values[output] = value;
+  };
+  board.on((e) => {
+    switch (e.type) {
+      case 'reset':
+        values.length = 0;
+        break;
+      case 'tone':
+        set(TONE, e.freq ?? 0, (values[TONE] ?? 0) * TONE_GLIDE);
+        break;
+      case 'pixels':
+        [16, 8, 0].forEach((shift, i) => set(RGB + i, ((e.colors[0] ?? 0) >> shift) & 0xff, BRIGHTNESS_GLIDE));
+        break;
+      case 'pinMode':
+      case 'digitalWrite':
+      case 'analogWrite': {
+        const pin = board.pins[e.pin];
+        // The trigger pulse of a radar is over before the delay() and shows nothing; delay() asks whether it still goes on.
+        if (pin && e.pin !== Z1.US_TRIG) set(e.pin, pin.pwm ?? pin.level * 255, BRIGHTNESS_GLIDE);
+      }
+    }
+  });
+  outputsOfBoards.set(board, outputs);
+  return outputs;
 }
 
 /** Deterministic 32-bit PRNG (mulberry32); returns values in [0, 1). */
@@ -165,6 +225,14 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
   let rng = mulberry32(1);
   const nextRandom = (max: number): number => Math.floor(rng() * max);
 
+  /** The sketch's own time, in microseconds: `behind` the clock, and never past the end of the delay() that is going on. */
+  let behind = 0;
+  let delayEnds = Infinity;
+  const sketchMicros = (): number => Math.min(clock.micros() - behind, delayEnds);
+  const outputs = outputsOf(board);
+  /** The length of the last delay(), in milliseconds. */
+  let lastWait = -1;
+
   /** The pending `noTone()` scheduled by `tone(pin, freq, duration)`, if any. */
   let toneTimer: { pin: number; cancelled: boolean } | null = null;
   const cancelToneTimer = (): void => {
@@ -249,7 +317,19 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
     // --- time -----------------------------------------------------------------
     async delay(ms: unknown): Promise<void> {
       // delay(unsigned long): a decimal part is dropped like on the board (delay(1.5) waits 1 ms)
-      await clock.sleep(Math.max(0, Math.trunc(toNumber(ms))) || 0, ctx.signal);
+      const wait = Math.max(0, Math.trunc(toNumber(ms))) || 0;
+      const step = wait > 1 && wait <= STEP_DELAY_MS; // delay(1) only lets go for a moment: a timer of the browser takes 4 ms at least
+      const again = wait === lastWait && !outputs.jumped && !board.pins[Z1.US_TRIG]?.level;
+      if (!step || !again) behind = 0; // nothing is made up for, millis() tells the clock's time
+      lastWait = wait;
+      outputs.jumped = false;
+      const end = sketchMicros() + wait * 1000;
+      delayEnds = end;
+      // Whole milliseconds: a timer drops the rest, and the sketch would wake too early.
+      const left = Math.ceil((end - clock.micros()) / 1000);
+      await clock.sleep(Math.max(left, 0), ctx.signal);
+      behind = step ? Math.min(clock.micros() - end, MAX_BEHIND_MS * 1000) : 0;
+      delayEnds = Infinity;
       ctx.throwIfStopped();
     },
     async delayMicroseconds(us: unknown): Promise<void> {
@@ -257,10 +337,10 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
       ctx.throwIfStopped();
     },
     millis(): number {
-      return __u32(Math.floor(clock.now()));
+      return __u32(Math.floor(sketchMicros() / 1000));
     },
     micros(): number {
-      return __u32(clock.micros());
+      return __u32(sketchMicros());
     },
     yield: (): Promise<void> => ctx.tick(),
 

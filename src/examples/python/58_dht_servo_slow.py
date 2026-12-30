@@ -37,14 +37,6 @@ STEP_TIME = 15                 # milliseconds per degree: the speed of the move
 sensor = dht.DHT22(Pin(DHT_PIN))
 servo = Servo()
 
-
-def turn_slowly():
-    """Turns the servo slowly from 0 to 180 degrees, one degree at a time."""
-    for angle in range(0, 181):
-        servo.angle(angle)
-        time.sleep_ms(STEP_TIME)
-
-
 servo.angle(0)                 # start closed
 
 while True:
@@ -53,14 +45,15 @@ while True:
         sensor.measure()
     except OSError:
         print("DHT22 error (is it plugged in?)")
-        continue
-
-    temperature = sensor.temperature()
-    print(f"Temperature: {temperature:.1f} C")
-
-    if temperature > LIMIT_C:
-        print("Too warm: opening")
-        turn_slowly()          # 0 -> 180, one degree every 15 ms
     else:
-        print("OK: closed")
-        servo.angle(0)         # back to closed at once
+        temperature = sensor.temperature()
+        print(f"Temperature: {temperature:.1f} C")
+
+        if temperature > LIMIT_C:
+            print("Too warm: opening")
+            for angle in range(0, 181):    # 0, 1, 2, ... 180 degrees
+                servo.angle(angle)
+                time.sleep_ms(STEP_TIME)
+        else:
+            print("OK: closed")
+            servo.angle(0)                 # back to closed at once

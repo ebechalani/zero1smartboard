@@ -18,9 +18,11 @@ import type { WebSerialPortLike } from '../serial/webserial';
 import type { ConsoleMessage } from '../../types';
 import type { AppMode } from '../../ui/blocks-panel';
 import type { BuildOutput, DownloadProgress, UploadProgress, UploadResult, UploadServiceLike } from '../service';
-import { UploadError, type UploadErrorCode } from '../serial/errors';
+import { BLOCKED_MS, BLOCKED_TEXT, UploadError, type UploadErrorCode } from '../serial/errors';
 import { formatDiagnostic, type Diagnostic } from '../toolchain/diagnostics';
 import '../upload.css';
+
+export { BLOCKED_MS, BLOCKED_TEXT } from '../serial/errors';
 
 export interface UploadPayload {
   /** The Arduino sketch (in Blocks and Python mode: the sketch made from the program). */
@@ -30,6 +32,8 @@ export interface UploadPayload {
   note?: string;
   /** Replaces "Done — the sketch is running on the board" (Python: where print() output goes, docs/PYTHON.md §7.12). */
   successNote?: string;
+  /** The sketch prints (it calls Serial.begin()): the Done step offers the Serial Monitor. */
+  prints?: boolean;
   /** The line of the student's program that a sketch line was made from (0 = none): compile errors point there. */
   mapLine?(sketchLine: number): number;
   /** Whose line `mapLine` gives: the console jumps to that editor (docs/PYTHON.md §7.10). */
@@ -41,8 +45,20 @@ export interface UploadPayload {
   sketchError?(message: string): string;
 }
 
+/** The app's Serial Monitor. It reads the real board over the same port, which an upload needs for itself (docs/UPLOAD.md §7). */
+export interface UploadMonitor {
+  /** Before an upload opens the port: resolves once the monitor closed it. */
+  lend(): Promise<void>;
+  /** After it: the board that now runs the payload's sketch, or null when the upload failed. */
+  takeBack(port: WebSerialPortLike | null, payload: UploadPayload): void;
+  /** "Open the Serial Monitor" of the Done step. */
+  open(): void;
+}
+
 export interface UploadDialogOptions {
   service: UploadServiceLike;
+  /** Absent: the app has no monitor for the real board. */
+  monitor?: UploadMonitor;
   /** Compile errors and upload results go to the app console too. */
   onConsole?: (message: ConsoleMessage) => void;
   /** File name shown in error messages (default sketch.ino). */
@@ -181,14 +197,6 @@ function rememberUploaded(): void {
   }
 }
 
-/** The chooser was refused at once, without a list: serial ports are blocked for this site (setting or school policy). */
-export const BLOCKED_TEXT =
-  'The browser did not open the list of ports: serial ports are blocked for this site. Click the icon left of the address, ' +
-  'then Site settings → Serial ports → Ask (default), and try again. On a school computer, ask the IT team.';
-
-/** A chooser closed faster than this was not closed by a person: the browser refused it (Chrome: about 10 ms). */
-export const BLOCKED_MS = 250;
-
 /** Linux: a port that does not open may be one the user has no right to use. */
 export const LINUX_PORT_HINT = 'On Linux, also add yourself to the dialout group (sudo usermod -aG dialout $USER), then log out and in.';
 
@@ -204,6 +212,9 @@ export const KNOWN_BOARD_TEXT = {
   /** Added to the help when the upload to the remembered board failed. */
   failed: 'This was the board chosen last time. Try again, then pick the board in the list.',
 } as const;
+
+/** The Done step's way to what the sketch prints on the real board. */
+export const MONITOR_BUTTON_TEXT = 'Open the Serial Monitor';
 
 const PAGE_SIZE = 128;
 
@@ -229,6 +240,10 @@ export function describeError(err: unknown): { code: UploadErrorCode | 'INTERNAL
   const text = (err as Error | null)?.message ?? String(err);
   return { code: 'INTERNAL', message: `The compiler did not work: ${text}`, help: 'Reload the page and try again. If it keeps failing, use the Arduino IDE.' };
 }
+
+/** Rejects when the student cancels the upload: raced against a wait that has no end of its own. */
+const cancelled = (signal: AbortSignal): Promise<never> =>
+  new Promise((_, reject) => signal.addEventListener('abort', () => reject(new UploadError('ABORTED', 'Upload cancelled.')), { once: true }));
 
 /** Create the Upload `<dialog>` and append it to `parent`. */
 export function createUploadDialog(parent: HTMLElement, options: UploadDialogOptions): UploadDialog {
@@ -295,6 +310,7 @@ export function createUploadDialog(parent: HTMLElement, options: UploadDialogOpt
         <span class="z1-spacer"></span>
         <button type="button" class="z1-btn" data-action="retry" hidden>Try again</button>
         <button type="button" class="z1-btn" data-action="cancel">Cancel</button>
+        <button type="button" class="z1-btn z1-btn-primary" data-action="monitor" hidden>${MONITOR_BUTTON_TEXT}</button>
         <button type="button" class="z1-btn z1-btn-primary" data-action="close" hidden>Close</button>
       </div>
     </form>
@@ -323,6 +339,7 @@ export function createUploadDialog(parent: HTMLElement, options: UploadDialogOpt
   const retryButton = action('retry');
   const cancelButton = action('cancel');
   const closeButton = action('close');
+  const monitorButton = action('monitor');
 
   let payload: UploadPayload = { code: '', kind: 'code' };
   let stage: UploadStage = 'download';
@@ -345,6 +362,8 @@ export function createUploadDialog(parent: HTMLElement, options: UploadDialogOpt
     retryButton.hidden = next !== 'error';
     cancelButton.hidden = next === 'done' || next === 'error';
     closeButton.hidden = !(next === 'done' || next === 'error');
+    monitorButton.hidden = !(next === 'done' && options.monitor && payload.prints);
+    closeButton.classList.toggle('z1-btn-primary', monitorButton.hidden); // one main button at a time
     progressEl.hidden = next === 'done' || next === 'error' || next === 'choose';
     if (next !== 'error') errorEl.hidden = true;
   };
@@ -518,9 +537,13 @@ export function createUploadDialog(parent: HTMLElement, options: UploadDialogOpt
     if (!build?.hex) return;
     abort = new AbortController();
     const signal = abort.signal;
+    const uploaded = payload;
+    /** The board with the new sketch, once the upload worked. */
+    let running: WebSerialPortLike | null = null;
     setStage('upload', known ? KNOWN_BOARD_TEXT.connecting : 'Connecting to the board…');
     setProgress(0);
     try {
+      if (options.monitor) await Promise.race([options.monitor.lend(), cancelled(signal)]); // the Serial Monitor may be reading this very port
       const result: UploadResult = await service.upload(build.hex, {
         port,
         signal,
@@ -535,6 +558,7 @@ export function createUploadDialog(parent: HTMLElement, options: UploadDialogOpt
           setProgress(p.percent / 100);
         },
       });
+      running = port;
       if (current !== session) return;
       log.push(`done: ${result.pagesWritten} pages at ${result.baud} baud in ${Math.round(result.ms.total)} ms (bootloader ${result.bootloaderVersion?.major}.${result.bootloaderVersion?.minor})`);
       showDetails(log);
@@ -545,7 +569,7 @@ export function createUploadDialog(parent: HTMLElement, options: UploadDialogOpt
       service.rememberPort?.(port); // the next Upload goes to this board without the chooser
       knownEl.hidden = !service.knownPort;
       consoleMessage({ level: 'info', text: `Uploaded to the board: ${result.pagesWritten} pages in ${(result.ms.total / 1000).toFixed(1)} s. The sketch is running.` });
-      closeButton.focus();
+      (monitorButton.hidden ? closeButton : monitorButton).focus();
     } catch (err) {
       if (current !== session) return;
       const d = describeError(err);
@@ -556,6 +580,7 @@ export function createUploadDialog(parent: HTMLElement, options: UploadDialogOpt
       fail(d.message, help, [], d.code === 'ABORTED' ? 'Upload cancelled' : 'Upload failed');
     } finally {
       abort = null;
+      options.monitor?.takeBack(running, uploaded);
     }
   };
 
@@ -585,6 +610,10 @@ export function createUploadDialog(parent: HTMLElement, options: UploadDialogOpt
   });
   cancelButton.addEventListener('click', cancel);
   closeButton.addEventListener('click', () => dialog.close());
+  monitorButton.addEventListener('click', () => {
+    dialog.close();
+    options.monitor?.open();
+  });
   dialog.addEventListener('cancel', (e) => {
     // Esc during an upload aborts it instead of closing.
     if (abort) {

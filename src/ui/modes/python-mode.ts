@@ -65,6 +65,8 @@ export const PYTHON_RUN_WORDS: RunWords = {
   newlineOnly: "Python's input() reads one line: the Serial Monitor sends Newline",
   serial: {
     hint: ['Nothing printed yet. Use ', { code: 'print("Hello")' }, ' in your program to see text here.'],
+    boardHint: () => ['The program on the board must print, for example ', { code: 'print("Hello")' }, ', and the speed above must be 9600 baud.'],
+    garbled: 'Unreadable characters? Set the speed above to 9600 baud: Python programs print at that speed.',
     placeholder: 'Type text to send to your program and press Enter',
     inputLabel: 'Text to send to your program',
     sendLabel: 'Send text to your program',
@@ -120,7 +122,7 @@ export class PythonMode implements ModeController {
     errorPrefix: 'Python translation error (a bug in the simulator, please tell your teacher): ',
     ideNote: 'This is the Arduino sketch made from your Python program (the code in the Code tab). The board runs this sketch: it cannot run Python itself.',
     uploadNote: 'This uploads the Arduino sketch made from your Python program (the code in the Code tab). The board runs this sketch: it cannot run Python itself.',
-    uploadDone: 'Done — the program is running on the board. Its print() output: open the Arduino IDE Serial Monitor at 9600 baud.',
+    uploadDone: 'Done — the program is running on the board. Its print() output is in the Serial Monitor (Real board).',
   };
   readonly lineSource = 'python';
   readonly words = {

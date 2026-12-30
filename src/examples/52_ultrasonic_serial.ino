@@ -26,17 +26,6 @@
 const int TRIG_PIN = 3;
 const int ECHO_PIN = 2;
 
-// Measures the distance once, in centimetres
-float readDistanceCm() {
-  digitalWrite(TRIG_PIN, LOW);
-  delayMicroseconds(2);
-  digitalWrite(TRIG_PIN, HIGH);       // the 10 us "go" pulse
-  delayMicroseconds(10);
-  digitalWrite(TRIG_PIN, LOW);
-  long duration = pulseIn(ECHO_PIN, HIGH, 30000);   // microseconds (0 = no echo)
-  return duration * 0.0343 / 2;
-}
-
 void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
@@ -44,7 +33,15 @@ void setup() {
 }
 
 void loop() {
-  float distance = readDistanceCm();
+  // Send a 10 microsecond pulse on TRIG, then time the echo
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+  long duration = pulseIn(ECHO_PIN, HIGH, 30000);   // microseconds (0 = no echo)
+  float distance = duration * 0.0343 / 2;           // centimetres
+
   Serial.print("Distance: ");
   Serial.print(distance, 1);   // one digit after the point
   Serial.println(" cm");

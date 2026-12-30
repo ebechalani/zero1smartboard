@@ -1,17 +1,20 @@
-/* ZERO1 Smart Board Simulator — light theme: white cards on a pale lavender
-   page, with the purple of the ZERO1 PCB as the accent colour. Every text
+/* ZERO1 Smart Board Simulator — light theme: white cards on a lavender page,
+   with the purple of the ZERO1 PCB as the accent colour. Depth is part of the
+   look: buttons are keys that stand on their edge and go down when pressed,
+   switches lie in trays, and the board is a 3D model on its stage. Every text
    colour below meets WCAG AA (4.5:1) on the surfaces it is drawn on. */
 
 :root {
   color-scheme: light;
-  --bg: #f5f3fa; /* page background, insets (serial output, inputs row) */
+  --bg: #f1edfb; /* page background */
+  --well: #f7f5fd; /* insets: serial output, code samples, notes */
   --panel: #ffffff; /* cards, header, menus, dialogs */
-  --panel-2: #f3f0fa; /* subtle fill: buttons, banners, hover rows */
+  --panel-2: #f5f2fd; /* subtle fill: hover rows, table heads */
   --border: #e2dcee; /* card and divider lines */
   --border-strong: #8c83a3; /* form field outlines (3:1 on white) */
-  --accent: #7c3aed; /* brand purple: primary buttons, focus ring */
-  --accent-strong: #6d28d9; /* hover/pressed state of --accent */
-  --accent-deep: #5b21b6; /* "Restart" state of the Run button */
+  --accent: #7c3aed; /* brand purple: focus ring, sliders */
+  --accent-strong: #6d28d9; /* accent-coloured text of the chosen segment, links on hover */
+  --accent-deep: #5b21b6;
   --accent-soft: #6427c9; /* accent-coloured text on light surfaces */
   --accent-tint: #ede8fd; /* pale accent fill: hover, selected, badges */
   --text: #1e1633;
@@ -22,15 +25,30 @@
   --info: #0369a1;
   --font: system-ui, -apple-system, 'Segoe UI', Roboto, Ubuntu, sans-serif;
   --mono: 'JetBrains Mono', 'Fira Code', Consolas, 'Courier New', monospace;
-  --radius: 8px;
+  --radius: 10px;
+  --radius-card: 16px;
   --shadow-sm: 0 1px 2px rgba(46, 26, 92, 0.06), 0 1px 3px rgba(46, 26, 92, 0.04);
-  --shadow: 0 12px 32px rgba(46, 26, 92, 0.16), 0 2px 6px rgba(46, 26, 92, 0.08);
+  --shadow: 0 18px 44px rgba(46, 26, 92, 0.2), 0 3px 8px rgba(46, 26, 92, 0.1);
+  --shadow-card: 0 1px 2px rgba(46, 26, 92, 0.07), 0 8px 22px rgba(62, 32, 130, 0.1);
+  /* A tray that a segmented switch lies in, and the raised segment. */
+  --tray: #e7e0f7;
+  --shadow-tray: inset 0 1px 3px rgba(46, 26, 92, 0.22), 0 1px 0 rgba(255, 255, 255, 0.8);
+  --shadow-raised: 0 1px 1px rgba(46, 26, 92, 0.12), 0 2px 6px rgba(46, 26, 92, 0.22);
+  /* Soft light from two corners of the page, so that the white cards stand off it. */
+  --page-light:
+    radial-gradient(60% 70% at 0% 0%, #e0d4ff 0%, rgba(224, 212, 255, 0) 100%),
+    radial-gradient(60% 70% at 100% 100%, #d5e6ff 0%, rgba(213, 230, 255, 0) 100%);
 }
 
 *,
 *::before,
 *::after {
   box-sizing: border-box;
+  scrollbar-width: thin; /* not inherited */
+}
+/* Scroll bars in the colours of the page; Windows would draw broad grey ones. */
+html {
+  scrollbar-color: #8f7ccb transparent;
 }
 
 html,
@@ -74,7 +92,16 @@ p {
 
 .z1-app {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  /* The reload bar (hidden most of the time), the header, the page. The last two keep their own
+     row: placed one after the other, the bar would take the header's row and push the page under it. */
+  grid-template-rows: auto auto minmax(0, 1fr);
+  background: var(--page-light), var(--bg);
+}
+.z1-app > .z1-header {
+  grid-row: 2;
+}
+.z1-app > .z1-main {
+  grid-row: 3;
 }
 
 .z1-main {
@@ -91,6 +118,12 @@ p {
   gap: 12px;
   min-height: 0;
   overflow: auto;
+  /* The column scrolls; its padding keeps the shadows of the cards from being cut at its edges. */
+  margin: -12px -6px -12px -12px;
+  padding: 12px 6px 12px 12px;
+}
+.z1-left > * {
+  flex: none;
 }
 
 .z1-right {
@@ -111,13 +144,15 @@ p {
     height: auto;
   }
   .z1-app {
-    grid-template-rows: auto auto;
+    grid-template-rows: auto auto auto;
   }
   .z1-main {
     grid-template-columns: minmax(0, 1fr);
   }
   .z1-left {
     overflow: visible;
+    margin: 0;
+    padding: 0;
   }
   .z1-right {
     grid-template-rows: auto minmax(360px, 60vh) minmax(140px, 200px);
@@ -132,9 +167,12 @@ p {
   align-items: center;
   gap: 10px 12px;
   padding: 10px 12px;
-  background: var(--panel);
+  /* Above the page: its shadow falls on the cards below. */
+  position: relative;
+  z-index: 10;
+  background: linear-gradient(180deg, #ffffff, #fbfaff);
   border-bottom: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
+  box-shadow: 0 1px 2px rgba(46, 26, 92, 0.05), 0 6px 18px rgba(62, 32, 130, 0.08);
 }
 
 .z1-brand {
@@ -144,17 +182,25 @@ p {
   margin-right: auto;
 }
 
+/* The logo is a small chip: its pins are the stripes at the two sides. */
 .z1-logo {
+  position: relative;
   display: inline-grid;
   place-items: center;
   width: 32px;
   height: 32px;
   border-radius: 8px;
-  background: linear-gradient(135deg, #553291, var(--accent));
+  background: linear-gradient(145deg, #9a63ff 0%, #6a2bd0 55%, #4b1d9c 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -2px 3px rgba(20, 6, 60, 0.35),
+    0 2px 0 #3c1580,
+    0 5px 10px rgba(75, 29, 156, 0.35);
   color: #fff;
-  font-weight: 700;
+  font-weight: 800;
   font-size: 13px;
   letter-spacing: 0.5px;
+  text-shadow: 0 1px 1px rgba(20, 6, 60, 0.5);
 }
 
 .z1-title {
@@ -178,6 +224,7 @@ p {
   }
   .z1-title-short {
     display: inline;
+    font-size: 16.5px;
   }
 }
 
@@ -185,13 +232,19 @@ p {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
+  gap: 7px 4px;
 }
 /* Header buttons are a little narrower than dialog buttons: brand, mode
-   switch, the seven actions and the run status fit one row at 1366 px. */
+   switch, the eight actions and the run status fit one row at 1366 px. */
 .z1-toolbar .z1-btn {
   gap: 5px;
+  min-height: 34px; /* the same for a button that shows its icon alone */
   padding-inline: 10px;
+}
+.z1-toolbar .z1-caret {
+  width: 11px;
+  height: 11px;
+  opacity: 0.7;
 }
 
 /* 1366-1439 px (the usual school laptop): the gear and the ∞ alone keep the
@@ -201,6 +254,19 @@ p {
   .z1-toolbar [data-slot='settings'] .z1-btn-label,
   .z1-toolbar [data-slot='ide'] .z1-btn-label {
     display: none;
+  }
+  .z1-toolbar .z1-btn {
+    padding-inline: 9px;
+  }
+}
+/* A student's name after "Share" takes the room of the small pictures of the mode switch (measured with the
+   longest name and run status at 1366, 1440, 1536 and 1760 px). */
+@media (min-width: 1366px) and (max-width: 1899px) {
+  .z1-header:has(.z1-handin-name) .z1-mode-btn::before {
+    display: none;
+  }
+  .z1-header:has(.z1-handin-name) .z1-toolbar .z1-btn {
+    padding-inline: 9px;
   }
 }
 /* "Upload to board" (always shown, except in the review frame) makes the row about
@@ -224,43 +290,49 @@ p {
   }
 }
 
+/* The run status is a small display with a lamp. */
 .z1-run-status {
   display: inline-flex;
   align-items: center;
   gap: 8px;
   min-width: 150px;
-  padding: 4px 10px;
+  padding: 6px 11px;
   border-radius: 999px;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  background: linear-gradient(180deg, #1a1230, #2a2047);
+  box-shadow: inset 0 1px 4px rgba(0, 0, 0, 0.6), 0 1px 0 #fff;
   font-family: var(--mono);
   font-size: 12px;
-  color: var(--muted);
+  color: #d9d2ef;
 }
 
 .z1-run-dot {
+  flex: none;
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  background: var(--muted);
+  background: radial-gradient(circle at 35% 30%, #b9b1d3, #776d99);
 }
 
 .z1-run-status[data-status='running'] {
-  color: var(--text);
+  color: #a7f3c4;
 }
 .z1-run-status[data-status='running'] .z1-run-dot {
-  background: var(--ok);
-  box-shadow: 0 0 8px var(--ok);
+  background: radial-gradient(circle at 35% 30%, #d5ffe3, #28d267 60%);
+  box-shadow: 0 0 9px 1px #28d267;
   animation: z1-pulse 1.2s ease-in-out infinite;
 }
 .z1-run-status[data-status='error'] {
-  color: var(--error);
+  color: #ffb3b8;
 }
 .z1-run-status[data-status='error'] .z1-run-dot {
-  background: var(--error);
+  background: radial-gradient(circle at 35% 30%, #ffd6d9, #ff4d57 60%);
+  box-shadow: 0 0 8px #ff4d57;
+}
+.z1-run-status[data-status='stopped'] {
+  color: #ffd79a;
 }
 .z1-run-status[data-status='stopped'] .z1-run-dot {
-  background: var(--warn);
+  background: radial-gradient(circle at 35% 30%, #ffedcb, #f5a524 60%);
 }
 
 @keyframes z1-pulse {
@@ -274,116 +346,153 @@ p {
 }
 
 /* --------------------------------------------------------------- buttons */
+/* A key that stands on its edge (--lip, the darker strip below it) and goes down when it is pressed. */
 
 .z1-btn {
+  --face: linear-gradient(180deg, #ffffff, #f4f0fd);
+  --rim: #d9cff0;
+  --lip: #cfc4ea;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
   border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--panel-2);
+  border: 1px solid var(--rim);
+  background: var(--face);
   color: var(--text);
   font: inherit;
   font-weight: 500;
   text-decoration: none;
   cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 2px 0 var(--lip),
+    0 4px 9px rgba(46, 26, 92, 0.1);
   transition:
-    background 0.12s,
-    border-color 0.12s,
-    transform 0.05s;
+    transform 0.07s,
+    box-shadow 0.07s,
+    border-color 0.12s;
 }
 .z1-btn:hover:not(:disabled) {
-  background: var(--accent-tint);
-  border-color: var(--accent);
+  --face: linear-gradient(180deg, #ffffff, #e9e1fd);
+  --rim: #a98af0;
+  --lip: #a98af0;
 }
 .z1-btn:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: translateY(2px);
+  box-shadow:
+    inset 0 1px 3px rgba(46, 26, 92, 0.25),
+    0 0 0 var(--lip);
 }
 .z1-btn:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 
+/* The main action of a dialog, and Upload to board in the header: teachers must find it at a glance. */
 .z1-btn-primary,
-.z1-btn-run {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
-}
-.z1-btn-primary:hover:not(:disabled),
-.z1-btn-run:hover:not(:disabled) {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
-}
-/* Run and Stop are one button: red "■ Stop" while a sketch runs. */
-.z1-btn-run.is-stop {
-  background: #d93a43;
-  border-color: #d93a43;
-  color: #fff;
-}
-.z1-btn-run.is-stop:hover:not(:disabled) {
-  background: #b92a33;
-  border-color: #b92a33;
-}
-
-/* Upload to board: tinted so that it stands out next to the plain actions
-   (its resting tint is their hover look, so its own hover is a shade darker). */
 .z1-btn-upload {
-  background: var(--accent-tint);
-  border-color: var(--accent);
-  color: var(--accent-strong);
+  --face: linear-gradient(180deg, #8649f0, #6d28d9);
+  --rim: #6a26d3;
+  --lip: #471a94;
+  color: #fff;
   font-weight: 600;
 }
+.z1-btn-primary:hover:not(:disabled),
 .z1-btn-upload:hover:not(:disabled) {
-  background: #ddd3fb;
-  border-color: var(--accent-strong);
+  --face: linear-gradient(180deg, #7a3be6, #5f1fc4);
+  --rim: #5a1cba;
+  --lip: #3c1580;
+}
+/* Run and Stop are one button: green "▶ Run", red "■ Stop" while a sketch runs. */
+.z1-btn-run {
+  --face: linear-gradient(180deg, #178442, #116c33);
+  --rim: #116631;
+  --lip: #0a4620;
+  color: #fff;
+  font-weight: 600;
+}
+.z1-btn-run:hover:not(:disabled) {
+  --face: linear-gradient(180deg, #14773b, #0e5c2b);
+  --rim: #0d5628;
+  --lip: #083a1a;
+}
+.z1-btn-run.is-stop {
+  --face: linear-gradient(180deg, #d93a43, #b92a33);
+  --rim: #b0262f;
+  --lip: #7c161d;
+}
+.z1-btn-run.is-stop:hover:not(:disabled) {
+  --face: linear-gradient(180deg, #c9303a, #a3222a);
+  --rim: #9b1f27;
+  --lip: #6a1218;
 }
 
 .z1-btn-stop:not(:disabled) {
-  background: #fdeced;
-  border-color: #eea4aa;
+  --face: linear-gradient(180deg, #fff5f5, #fce3e5);
+  --rim: #eea4aa;
+  --lip: #e3949b;
   color: #a51d24;
 }
 .z1-btn-stop:hover:not(:disabled) {
-  background: #fad9dc;
-  border-color: var(--error);
+  --face: linear-gradient(180deg, #fdeced, #f9d3d6);
+  --rim: #d9626b;
+  --lip: #d9626b;
 }
 
 .z1-btn-small {
   padding: 3px 9px;
+  border-radius: 8px;
   font-size: 12px;
 }
 
-/* Code | Blocks | Python segmented control in the header. */
-.z1-mode {
+/* Segmented switches: a tray with one raised segment. Code | Blocks | Python in the header,
+   3D | Flat on the board, Simulation | Real board in the Serial Monitor. */
+.z1-mode,
+.z1-view-switch,
+.z1-serial-source {
   display: inline-flex;
   gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--tray);
+  box-shadow: var(--shadow-tray);
 }
-.z1-mode-btn {
-  padding: 4px 12px;
-  border-color: transparent;
-  border-radius: 6px;
+.z1-mode-btn,
+.z1-view-switch button,
+.z1-source-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border: 0;
+  border-radius: 9px;
   background: transparent;
+  box-shadow: none;
   color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
 }
-.z1-mode-btn:hover:not(:disabled) {
-  background: var(--panel);
-  border-color: transparent;
+.z1-mode-btn:hover:not(:disabled),
+.z1-view-switch button:hover,
+.z1-source-btn:hover {
+  background: rgba(255, 255, 255, 0.55);
   color: var(--text);
 }
-.z1-mode-btn[aria-pressed='true'] {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+.z1-mode-btn:active:not(:disabled) {
+  transform: none;
+  box-shadow: none;
 }
-.z1-mode-btn[aria-pressed='true']:hover:not(:disabled) {
-  background: var(--accent-strong);
-  border-color: var(--accent-strong);
+.z1-mode-btn[aria-pressed='true'],
+.z1-mode-btn[aria-pressed='true']:hover:not(:disabled),
+.z1-mode-btn[aria-pressed='true']:active:not(:disabled),
+.z1-view-switch button[aria-pressed='true'],
+.z1-source-btn[aria-pressed='true'] {
+  background: linear-gradient(180deg, #ffffff, #faf8ff);
+  box-shadow: var(--shadow-raised);
+  color: var(--accent-strong);
 }
 
 .z1-check {
@@ -406,7 +515,7 @@ input[type='text'] {
   color: var(--text);
   background: var(--panel);
   border: 1px solid var(--border-strong);
-  border-radius: 6px;
+  border-radius: 8px;
   padding: 5px 8px;
 }
 select:hover,
@@ -423,6 +532,7 @@ input::placeholder {
 
 .z1-menu {
   position: relative;
+  display: flex;
 }
 
 .z1-menu-list {
@@ -436,8 +546,15 @@ input::placeholder {
   padding: 6px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
+  border-radius: 14px;
   box-shadow: var(--shadow);
+  animation: z1-drop 0.14s ease-out;
+}
+@keyframes z1-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
 }
 
 /* The short Settings and Share menus are as wide as their items (they fit a phone). */
@@ -465,9 +582,9 @@ input::placeholder {
 .z1-menu-item {
   display: block;
   width: 100%;
-  padding: 6px 10px;
+  padding: 7px 10px;
   border: 0;
-  border-radius: 6px;
+  border-radius: 9px;
   background: transparent;
   color: var(--text);
   font: inherit;
@@ -486,36 +603,325 @@ input::placeholder {
 }
 
 /* ----------------------------------------------------------------- board */
+/* board-svg.ts draws the board on sheets, board-scene.ts turns them. All sizes are in board
+   units: --u is one thousandth of the width of the stage, so the parts keep their proportions. */
 
 .z1-board {
-  background: var(--panel);
+  position: relative;
+  /* A turned board may stick out of its stage; it is cut there and never makes the page scroll. */
+  overflow: hidden;
+  padding: 8px 12px 14px;
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
-  padding: 8px;
+  border-radius: var(--radius-card);
+  background:
+    radial-gradient(70% 90% at 50% 42%, #ffffff 0%, rgba(255, 255, 255, 0) 70%),
+    linear-gradient(180deg, #ece6fb 0%, #d9d0f3 100%);
+  box-shadow: var(--shadow-card);
+  user-select: none;
+  -webkit-user-select: none;
+  /* A finger moving sideways turns the board; up and down still scrolls the page. */
+  touch-action: pan-y;
 }
-.z1-board svg {
+.z1-board[data-view='3d'] {
+  cursor: grab;
+}
+.z1-board.is-turning,
+.z1-board.is-turning * {
+  cursor: grabbing;
+}
+
+.z1-view-tools {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  min-height: 26px;
+}
+.z1-view-hint {
+  margin-right: auto;
+  font-size: 12px;
+  color: var(--muted);
+}
+.z1-board[data-view='flat'] .z1-view-hint {
+  display: none;
+}
+.z1-view-switch button {
+  padding: 2px 11px;
+  font-size: 12px;
+}
+/* While a sketch runs, the stage is lit. */
+.z1-board::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(65% 85% at 50% 45%, rgba(124, 92, 255, 0.34), rgba(124, 92, 255, 0) 75%);
+  opacity: 0;
+  transition: opacity 0.6s;
+  pointer-events: none;
+}
+body[data-running='true'] .z1-board::before {
+  opacity: 1;
+}
+
+.z1-scene {
+  container-type: inline-size;
+  --u: 0.1cqw; /* board-scene.ts sets it in pixels in browsers without container units */
+}
+/* The same numbers as CAMERA in board-scene.ts, which keeps the turned board inside the stage. */
+.z1-camera {
+  perspective: calc(2800 * var(--u));
+  perspective-origin: 50% 20%;
+}
+.z1-world {
+  position: relative;
+  aspect-ratio: 2 / 1;
+  transform-style: preserve-3d;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.25, 1);
+}
+.z1-board.is-turning .z1-world {
+  transition: none;
+}
+/* The board rises from flat when the page opens and when 3D is chosen. */
+.z1-board[data-view='3d'] .z1-world {
+  animation: z1-rise 0.9s cubic-bezier(0.2, 0.8, 0.25, 1);
+}
+@keyframes z1-rise {
+  from {
+    transform: scale3d(0.9, 0.9, 0.9) rotateX(0) rotateY(0);
+  }
+}
+
+.z1-board-svg,
+.z1-level {
+  position: absolute;
+  top: 0;
+  left: 0;
   display: block;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+/* A sheet covers the area --x, --y, --w, --h of the board at the height --z, all in board units. */
+.z1-level {
+  width: calc(var(--w) * var(--u));
+  height: calc(var(--h) * var(--u));
+  transform: translate3d(calc(var(--x) * var(--u)), calc(var(--y) * var(--u)), calc(var(--z) * var(--u)));
+  overflow: visible;
+  pointer-events: none;
+}
+/* What carries text is drawn twice as large and shown at half size: a turned sheet is a picture that the
+   browser scales, and at its normal size the labels come out soft (compared in Chromium at 1x to 2x). */
+.z1-board-svg {
+  width: 200%;
+  height: 200%;
+  transform: scale(0.5);
+}
+.z1-face {
+  width: calc(var(--w) * 2 * var(--u));
+  height: calc(var(--h) * 2 * var(--u));
+  transform: translate3d(calc(var(--x) * var(--u)), calc(var(--y) * var(--u)), calc(var(--z) * var(--u))) scale(0.5);
+}
+.z1-cap,
+.z1-pcb-edge,
+.z1-ground {
+  position: absolute;
+  inset: 0;
+}
+/* The thickness of the PCB: the same outline a few times below it. */
+.z1-pcb-edge {
+  inset: 0.6% 0.3%;
+  border-radius: calc(20 * var(--u));
+  background: linear-gradient(90deg, #2a1552, #3c2173 40%, #1f0f40);
+  transform: translateZ(calc(var(--z) * var(--u)));
+}
+/* Its shadow on the table. */
+.z1-ground {
+  inset: 14% 6% 4%;
+  border-radius: calc(40 * var(--u));
+  background: rgba(44, 20, 100, 0.45);
+  box-shadow: 0 0 calc(50 * var(--u)) calc(40 * var(--u)) rgba(44, 20, 100, 0.45);
+  transform: translateZ(calc(-70 * var(--u)));
+}
+.z1-shadows {
+  opacity: 0.62;
+}
+
+/* The controls: the group on the PCB takes the keyboard, the shapes above it the mouse. */
+.z1-click {
+  cursor: pointer;
+  outline: none;
+}
+.z1-click:focus-visible {
+  outline: 2px solid #ffe28a;
+  outline-offset: 2px;
+}
+.z1-hit {
+  pointer-events: all;
+  cursor: pointer;
+}
+.z1-click[role='slider'],
+.z1-hit[data-for='z1-pot'] {
+  cursor: ew-resize;
+}
+.z1-click,
+.z1-hit {
+  display: block; /* or touch-action does nothing: an SVG group is an inline element */
+  touch-action: none;
+}
+
+/* A button cap goes down as one piece. */
+.z1-cap {
+  transform-style: preserve-3d;
+  transition: transform 0.07s ease-out;
+  pointer-events: none;
+}
+.z1-cap.is-down {
+  transform: translateZ(calc(-7 * var(--u)));
+}
+.z1-button-cap .z1-button-face-down,
+.z1-button-cap.z1-pressed .z1-button-face {
+  display: none;
+}
+.z1-button-cap.z1-pressed .z1-button-face-down {
+  display: inline;
+}
+
+/* An unplugged module (and its plug on the right edge) is taken off the board: its outline on the PCB remains. */
+.z1-world[data-servo='off'] [data-plug='servo'],
+.z1-world[data-ultrasonic='off'] [data-plug='ultrasonic'],
+.z1-world[data-dht='off'] [data-plug='dht'] {
+  display: none;
+}
+.z1-unplugged {
+  opacity: 0.55;
+}
+
+/* The propeller is a disc of light while it turns. */
+.z1-spin-blur {
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+.z1-world[data-motor='on'] .z1-spin-blur {
+  opacity: 0.28;
+}
+
+/* Seen from above: no sides, no shadows, everything on the PCB. */
+.z1-board[data-view='flat'] .z1-board-svg {
   width: 100%;
-  height: auto;
+  height: 100%;
+  transform: none;
+  will-change: auto;
+}
+.z1-board[data-view='flat'] .z1-level {
+  top: calc(var(--y) * var(--u));
+  left: calc(var(--x) * var(--u));
+  width: calc(var(--w) * var(--u));
+  height: calc(var(--h) * var(--u));
+  transform: none;
+  will-change: auto;
+}
+.z1-board[data-view='flat'] .z1-cap {
+  transform: none;
+}
+.z1-board[data-view='flat'] .z1-slices,
+.z1-board[data-view='flat'] .z1-shadows,
+.z1-board[data-view='flat'] .z1-pcb-edge,
+.z1-board[data-view='flat'] .z1-ground {
+  display: none;
+}
+
+/* What is printed on the board, and what lights up on it. */
+.z1-label {
+  font-family: var(--font);
+  fill: #fff;
+}
+.z1-silk {
+  fill: none;
+  stroke: #fff;
+  stroke-opacity: 0.8;
+  stroke-width: 1.2;
+}
+.z1-lcd-text {
+  font-family: ui-monospace, Menlo, Consolas, 'Courier New', monospace;
+  font-weight: 600;
+  fill: #1b3d1a;
+}
+.z1-lcd-glyph {
+  fill: #1b3d1a;
+}
+.z1-seg {
+  fill: #46181c;
+}
+.z1-seg.z1-on {
+  fill: #ff4b3e;
+  filter: drop-shadow(0 0 3px rgba(255, 64, 48, 0.95));
+}
+.z1-sounding .z1-wave {
+  animation: z1-wave 0.6s linear infinite;
+}
+.z1-sounding .z1-wave-2 {
+  animation-delay: 0.1s;
+}
+.z1-sounding .z1-wave-3 {
+  animation-delay: 0.2s;
+}
+@keyframes z1-wave {
+  0%,
+  100% {
+    opacity: 0.2;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .z1-world,
+  .z1-cap,
+  .z1-spin-blur {
+    transition: none;
+  }
+  .z1-board[data-view='3d'] .z1-world {
+    animation: none;
+  }
 }
 
 /* ---------------------------------------------------------------- inputs */
+/* One tile per sensor, in its own colour (--tone); the last tile has the plugs. */
 
 .z1-inputs {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
   gap: 8px;
-  padding: 12px 14px;
+  padding: 10px 12px 12px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+@media (min-width: 1001px) {
+  .z1-inputs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (min-width: 1758px) {
+  .z1-inputs {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.z1-inputs-head {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 0 2px;
 }
 
 .z1-panel-title {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
@@ -529,76 +935,279 @@ input::placeholder {
   color: var(--muted);
 }
 
+/* The POT / LDR switch of the board, once more: a press flips it. */
 .z1-source-badge {
-  padding: 2px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 11px;
+  border: 1px solid #cbb8f6;
   border-radius: 999px;
-  border: 1px solid var(--accent);
-  background: transparent;
+  background: linear-gradient(180deg, #ffffff, #efe8fe);
+  box-shadow: 0 2px 0 #cbb8f6;
   color: var(--accent-soft);
   font: inherit;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
+.z1-source-badge .z1-icon {
+  width: 13px;
+  height: 13px;
+}
 .z1-source-badge:hover {
-  background: var(--accent-tint);
+  border-color: var(--accent);
+  box-shadow: 0 2px 0 var(--accent);
+}
+.z1-source-badge:active {
+  transform: translateY(2px);
+  box-shadow: none;
 }
 
 .z1-control {
+  --tone: #7c3aed;
+  --tone-text: #6427c9;
+  --tone-tint: #efe9fe;
+  --track: linear-gradient(90deg, #a77bf7, #7c3aed);
   display: grid;
-  grid-template-columns: minmax(150px, 190px) minmax(0, 1fr) 84px;
+  grid-template-columns: 28px minmax(0, 1fr) auto;
   grid-template-areas:
-    'label track value'
+    'icon label value'
+    'track track track'
     'hint hint hint';
   align-items: center;
-  column-gap: 10px;
+  gap: 3px 9px;
+  padding: 6px 10px 6px 8px;
+  border: 1px solid #ebe5f7;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #ffffff, #faf8ff);
   transition: opacity 0.15s;
+}
+.z1-control[data-control='light'] {
+  --tone: #d97706;
+  --tone-text: #98500a;
+  --tone-tint: #fef3d9;
+  --track: linear-gradient(90deg, #4c3f76, #d97706 45%, #fbbf24);
+}
+.z1-control[data-control='temperature'] {
+  --tone: #dc2626;
+  --tone-text: #b01c1c;
+  --tone-tint: #fdeaea;
+  --track: linear-gradient(90deg, #3b82f6, #f59e0b 60%, #dc2626);
+}
+.z1-control[data-control='humidity'] {
+  --tone: #0284c7;
+  --tone-text: #03618f;
+  --tone-tint: #e3f3fd;
+  --track: linear-gradient(90deg, #7dd3fc, #0284c7);
+}
+.z1-control[data-control='distance'] {
+  --tone: #0d9488;
+  --tone-text: #0b6b63;
+  --tone-tint: #def5f1;
+  --track: linear-gradient(90deg, #5eead4, #0d9488);
+}
+.z1-control-icon {
+  grid-area: icon;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: var(--tone-tint);
+  box-shadow: inset 0 1px 0 #fff, 0 1px 3px rgba(46, 26, 92, 0.16);
+  color: var(--tone);
+}
+.z1-control-icon .z1-icon {
+  width: 17px;
+  height: 17px;
 }
 .z1-control > label {
   grid-area: label;
-  font-size: 13px;
-}
-.z1-control-track {
-  grid-area: track;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
 }
 .z1-control-value {
   grid-area: value;
+  min-width: 58px;
+  padding: 2px 8px;
+  border-radius: 8px;
+  background: var(--tone-tint);
+  box-shadow: inset 0 1px 2px rgba(46, 26, 92, 0.14);
+  color: var(--tone-text);
   font-family: var(--mono);
   font-size: 12px;
-  text-align: right;
-  color: var(--accent-soft);
+  font-weight: 700;
+  text-align: center;
 }
 .z1-control-hint {
   grid-area: hint;
+  margin-top: -3px;
+  padding-left: 2px;
   font-size: 11px;
   color: var(--muted);
 }
 .z1-control.is-inactive {
-  opacity: 0.5;
-}
-.z1-control-icon {
-  font-size: 13px;
+  opacity: 0.55;
 }
 
-input[type='range'] {
-  flex: 1;
+/* The sliders: a groove, filled up to the thumb (--at: 0 to 1, set by controls.ts), and a round knob. */
+.z1-control input[type='range'] {
+  grid-area: track;
+  width: 100%;
   min-width: 0;
+  height: 20px;
   margin: 0;
-  accent-color: var(--accent);
   cursor: pointer;
 }
+/* Not in a Windows contrast theme, which takes the colours and shadows away: there the browser's own controls are seen. */
+@media (forced-colors: none) {
+  .z1-control input[type='range'] {
+    --fill: calc(10px + (100% - 20px) * var(--at, 0.5));
+    -webkit-appearance: none;
+    appearance: none;
+    border-radius: 999px;
+    background: transparent;
+  }
+  .z1-control input[type='range']::-webkit-slider-runnable-track {
+    height: 8px;
+    border-radius: 999px;
+    background:
+      linear-gradient(90deg, transparent var(--fill), #e5def4 var(--fill)),
+      var(--track);
+    box-shadow: inset 0 1px 3px rgba(46, 26, 92, 0.32);
+  }
+  .z1-control input[type='range']::-moz-range-track {
+    height: 8px;
+    border-radius: 999px;
+    background:
+      linear-gradient(90deg, transparent var(--fill), #e5def4 var(--fill)),
+      var(--track);
+    box-shadow: inset 0 1px 3px rgba(46, 26, 92, 0.32);
+  }
+  .z1-control input[type='range']::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    margin-top: -6px;
+    border: 0;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle, var(--tone) 0 3.6px, transparent 4.2px),
+      radial-gradient(circle at 35% 28%, #ffffff 0 30%, #dcd4ef 100%);
+    box-shadow: 0 0 0 1px rgba(46, 26, 92, 0.16), 0 3px 6px rgba(46, 26, 92, 0.36);
+  }
+  .z1-control input[type='range']::-moz-range-thumb {
+    width: 20px;
+    height: 20px;
+    border: 0;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle, var(--tone) 0 3.6px, transparent 4.2px),
+      radial-gradient(circle at 35% 28%, #ffffff 0 30%, #dcd4ef 100%);
+    box-shadow: 0 0 0 1px rgba(46, 26, 92, 0.16), 0 3px 6px rgba(46, 26, 92, 0.36);
+  }
+}
 
+/* Plugs and mute: on/off switches. */
 .z1-checks {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  padding-top: 4px;
-  border-top: 1px solid var(--border);
-  font-size: 13px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, auto));
+  align-content: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid #ebe5f7;
+  border-radius: 13px;
+  background: linear-gradient(180deg, #ffffff, #faf8ff);
+  font-size: 12px;
+  font-weight: 500;
+}
+.z1-checks input[type='checkbox'] {
+  flex: none;
+  cursor: pointer;
+}
+@media (forced-colors: none) {
+  .z1-checks input[type='checkbox'] {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    width: 29px;
+    height: 17px;
+    border-radius: 999px;
+    background: #978eae;
+    box-shadow: inset 0 1px 3px rgba(20, 8, 50, 0.5);
+    transition: background 0.15s;
+  }
+  .z1-checks input[type='checkbox']::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 28%, #ffffff 0 30%, #dcd4ef 100%);
+    box-shadow: 0 1px 3px rgba(20, 8, 50, 0.5);
+    transition: transform 0.15s;
+  }
+  .z1-checks input[type='checkbox']:checked {
+    background: var(--accent);
+  }
+  .z1-checks input[type='checkbox']:checked::before {
+    transform: translateX(12px);
+  }
+}
+
+/* A short window, such as Chrome on a 1366 x 768 laptop (it leaves some 640 px to the page): the board and all of
+   its inputs are seen without scrolling. Next to the board itself the page needs --beside-board, header included;
+   what is left decides how large the board is, down to 80% of its width. */
+@media (min-width: 1001px) and (max-height: 757px), (min-width: 1440px) and (max-height: 800px),
+  (min-width: 1582px) and (max-height: 860px) {
+  .z1-main {
+    --beside-board: 331px;
+    gap: 10px;
+    padding: 8px 10px;
+  }
+  .z1-left {
+    gap: 8px;
+    margin: -8px -5px -8px -10px;
+    padding: 8px 5px 8px 10px;
+  }
+  .z1-board {
+    padding: 4px 10px 8px;
+  }
+  .z1-scene {
+    width: clamp(80%, calc((100vh - var(--beside-board)) * 2), 100%);
+    margin-inline: auto;
+  }
+  .z1-inputs {
+    gap: 6px;
+    padding: 6px 10px 8px;
+  }
+  .z1-control {
+    grid-template-columns: 24px minmax(0, 1fr) auto;
+    gap: 0 8px;
+    padding: 2px 10px 2px 7px;
+  }
+  .z1-control-icon {
+    width: 24px;
+    height: 24px;
+    border-radius: 8px;
+  }
+  .z1-control-hint {
+    display: none;
+  }
+  .z1-checks {
+    gap: 4px 8px;
+    padding: 2px 10px;
+  }
+}
+/* ... and the header takes two rows. */
+@media (min-width: 1001px) and (max-width: 1365px) and (max-height: 757px) {
+  .z1-main {
+    --beside-board: 376px;
+  }
 }
 
 /* ------------------------------------------------------------------ tabs */
@@ -606,23 +1215,32 @@ input[type='range'] {
 .z1-tabs {
   display: flex;
   flex-wrap: wrap; /* a narrow window: a second row rather than a page that scrolls sideways */
-  gap: 2px;
-  padding: 0 4px;
+  gap: 3px;
+  padding: 0 14px;
 }
 
 .z1-tab {
   position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 8px 14px;
   border: 1px solid transparent;
   border-bottom: 0;
-  border-radius: var(--radius) var(--radius) 0 0;
-  background: transparent;
+  border-radius: 12px 12px 0 0;
+  background: rgba(255, 255, 255, 0.45);
   color: var(--muted);
   font: inherit;
   font-weight: 500;
   cursor: pointer;
 }
+.z1-tab::before {
+  width: 15px;
+  height: 15px;
+  opacity: 0.8;
+}
 .z1-tab:hover {
+  background: rgba(255, 255, 255, 0.8);
   color: var(--text);
 }
 /* The selected tab covers the panel's top border so the two read as one card;
@@ -632,34 +1250,66 @@ input[type='range'] {
   margin-bottom: -1px;
   background: var(--panel);
   border-color: var(--border);
-  box-shadow: inset 0 2px 0 var(--accent);
-  color: var(--text);
+  box-shadow: 0 -4px 12px rgba(62, 32, 130, 0.08);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+.z1-tab[aria-selected='true']::after {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 12px;
+  right: 12px;
+  height: 3px;
+  border-radius: 0 0 4px 4px;
+  background: linear-gradient(90deg, #a77bf7, var(--accent));
 }
 .z1-tab-lock {
   display: inline-block;
-  margin-right: 5px;
-  vertical-align: -1px;
+}
+/* The padlock takes the place of the tab's own icon. */
+.z1-tab:has(.z1-tab-lock:not([hidden]))::before {
+  display: none;
 }
 .z1-tab-lock svg {
   display: block;
 }
-.z1-tab.has-activity::after {
+/* All tabs on one row (five in Blocks and Python mode) matters more than their icons. */
+@media (min-width: 1001px) and (max-width: 1365px), (max-width: 760px) {
+  .z1-tabs {
+    padding: 0 6px;
+  }
+  .z1-tab {
+    padding: 8px 12px;
+  }
+  .z1-tabs .z1-tab::before {
+    display: none;
+  }
+}
+/* New text in the Serial Monitor (on its tab, or on the source that is not shown). */
+.z1-tab.has-activity::after,
+.z1-source-btn.has-new::after {
   content: '';
   position: absolute;
-  top: 8px;
-  right: 6px;
-  width: 7px;
-  height: 7px;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: var(--ok);
+  background: #16a34a;
+  box-shadow: 0 0 6px rgba(22, 163, 74, 0.8);
+}
+.z1-source-btn.has-new::after {
+  top: 1px;
+  right: 2px;
 }
 
 .z1-panels {
   min-height: 0;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
   overflow: hidden;
 }
 
@@ -778,9 +1428,36 @@ input[type='range'] {
 .z1-blocks .blocklyWidgetDiv {
   font-family: var(--font);
 }
-/* Blockly's own hover tint (translucent white) is invisible on the light toolbox. */
+/* The categories are keys with their colour on the left edge (Blockly sets that border, and the background
+   of the open one, on the element itself). */
+.z1-blocks .blocklyToolbox {
+  padding: 10px 0;
+  border-right: 1px solid var(--border);
+}
+.z1-blocks .blocklyToolboxCategory {
+  height: 31px;
+  margin: 0 10px 7px 8px;
+  padding-right: 12px;
+  border-radius: 9px;
+  background-color: #fff;
+  box-shadow: 0 1px 0 #cfc4ea, 0 2px 6px rgba(46, 26, 92, 0.12);
+  line-height: 31px;
+  transition: transform 0.1s;
+}
 .z1-blocks .blocklyToolboxCategory:not(.blocklyToolboxSelected):hover {
   background-color: var(--accent-tint);
+  transform: translateX(3px);
+}
+.z1-blocks .blocklyToolboxSelected {
+  box-shadow: inset 0 1px 3px rgba(20, 8, 50, 0.45);
+}
+.z1-blocks .blocklyToolboxCategoryIcon {
+  display: none !important; /* an empty 16 px box in a toolbox without nested categories */
+}
+.z1-blocks .blocklyToolboxCategoryLabel {
+  padding: 0 0 0 9px;
+  font: 600 13px var(--font);
+  cursor: pointer;
 }
 
 .z1-panel-js {
@@ -798,9 +1475,9 @@ input[type='range'] {
   margin: 0;
   padding: 10px;
   overflow: auto;
-  background: var(--bg);
+  background: var(--well);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 10px;
   font-size: 12.5px;
   line-height: 1.45;
   color: var(--text);
@@ -860,19 +1537,26 @@ input[type='range'] {
 }
 
 /* --------------------------------------------------------- serial monitor */
+/* `data-source` on the panel: whose values are shown (simulation | board); `data-line`: the state of the
+   real board's line (off | connecting | connected | uploading | unplugged | failed | unsupported). */
 
 .z1-serial {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px;
+  gap: 8px;
+  padding: 10px;
   overflow: hidden;
 }
 
 .z1-serial-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 8px 12px;
+  font-size: 13px;
+}
+.z1-source-btn {
+  padding: 3px 12px;
   font-size: 13px;
 }
 .z1-serial-baud {
@@ -882,17 +1566,88 @@ input[type='range'] {
   color: var(--muted);
 }
 
+/* The lamp of the real board: grey, amber while it connects, green when its values come in, red when they stopped. */
+.z1-link-dot {
+  --lamp: #8d84a6;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #fff, var(--lamp) 65%);
+}
+.z1-serial[data-line='connecting'] .z1-link-dot,
+.z1-serial[data-line='uploading'] .z1-link-dot {
+  --lamp: #f59e0b;
+  animation: z1-pulse 0.9s ease-in-out infinite;
+}
+.z1-serial[data-line='connected'] .z1-link-dot {
+  --lamp: #16a34a;
+  box-shadow: 0 0 7px rgba(22, 163, 74, 0.85);
+}
+.z1-serial[data-line='unplugged'] .z1-link-dot,
+.z1-serial[data-line='failed'] .z1-link-dot {
+  --lamp: #dc2626;
+}
+
+/* What the line is doing, its speed, and the button that connects or disconnects it. */
+.z1-serial-link {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  padding: 7px 10px 8px 12px;
+  border: 1px solid #ddd4f0;
+  border-radius: 12px;
+  background: var(--panel-2);
+  font-size: 13px;
+}
+.z1-serial-link[data-line='connected'] {
+  border-color: #b5dfc3;
+  background: #e8f7ed;
+  color: #14532d;
+}
+.z1-serial-link[data-line='unplugged'],
+.z1-serial-link[data-line='failed'] {
+  border-color: #f0cf9d;
+  background: #fff4e2;
+  color: #7a3d00;
+}
+.z1-serial-link-text {
+  flex: 1;
+  min-width: 170px;
+  font-weight: 500;
+}
+/* What went wrong takes a line or two: beside the lamp, above the buttons. */
+.z1-serial-link[data-line='failed'] .z1-serial-link-text {
+  flex-basis: calc(100% - 30px);
+}
+.z1-serial-link select {
+  padding: 3px 6px;
+  font-size: 12px;
+}
+.z1-serial-garbled {
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: #fff4e2;
+  color: #7a3d00;
+  font-size: 12.5px;
+}
+
 .z1-serial-output {
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 8px 10px;
-  background: var(--bg);
+  padding: 10px 12px;
+  background: var(--well);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 12px;
+  box-shadow: inset 0 1px 4px rgba(46, 26, 92, 0.1);
   font-family: var(--mono);
   font-size: 13px;
   line-height: 1.45;
+}
+.z1-serial[data-line='connected'] .z1-serial-output-board {
+  border-color: #9ed3b0;
 }
 
 .z1-serial-line {
@@ -917,15 +1672,42 @@ input[type='range'] {
 .z1-serial-hint code {
   color: var(--accent-soft);
 }
+/* The real board's empty output: what to do, step by step. */
+.z1-serial-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 520px;
+}
+.z1-serial-card strong {
+  color: var(--text);
+}
+.z1-serial-card ol {
+  margin: 0;
+  padding-left: 20px;
+}
+.z1-serial-card li + li {
+  margin-top: 4px;
+}
+.z1-serial-card li::marker {
+  font-weight: 700;
+  color: var(--accent-soft);
+}
 
 .z1-serial-input {
   display: flex;
-  gap: 6px;
+  gap: 8px;
 }
 .z1-serial-input input[type='text'] {
   flex: 1;
   min-width: 0;
   font-family: var(--mono);
+}
+.z1-serial-input input[type='text']:disabled {
+  border-color: var(--border);
+  background: var(--panel-2);
+  cursor: not-allowed;
 }
 
 /* --------------------------------------------------------------- console */
@@ -937,15 +1719,15 @@ input[type='range'] {
   margin-top: 12px;
   background: var(--panel);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
 
 .z1-console-header {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 10px;
+  padding: 6px 12px 8px 14px;
   border-bottom: 1px solid var(--border);
 }
 .z1-console-status {
@@ -971,8 +1753,10 @@ input[type='range'] {
   display: flex;
   align-items: baseline;
   gap: 8px;
-  padding: 2px 6px;
-  border-radius: 4px;
+  margin: 0 4px 2px;
+  padding: 2px 8px;
+  border-left: 3px solid transparent;
+  border-radius: 6px;
 }
 .z1-console-entry.is-clickable {
   cursor: pointer;
@@ -981,9 +1765,13 @@ input[type='range'] {
   background: var(--panel-2);
 }
 .z1-console-entry[data-level='error'] {
+  border-left-color: #dc2626;
+  background: #fdf1f2;
   color: var(--error);
 }
 .z1-console-entry[data-level='warn'] {
+  border-left-color: #f59e0b;
+  background: #fff8ec;
   color: var(--warn);
 }
 .z1-console-entry[data-level='info'] {
@@ -1024,13 +1812,22 @@ input[type='range'] {
   max-height: calc(100vh - 32px);
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: 20px;
   background: var(--panel);
   color: var(--text);
-  box-shadow: var(--shadow);
+  box-shadow: 0 30px 80px rgba(30, 14, 70, 0.35), 0 4px 12px rgba(46, 26, 92, 0.14);
+}
+.z1-dialog[open] {
+  animation: z1-dialog-in 0.18s cubic-bezier(0.2, 0.8, 0.25, 1);
 }
 .z1-dialog::backdrop {
-  background: rgba(30, 22, 51, 0.4);
+  background: rgba(38, 20, 84, 0.5);
+}
+@keyframes z1-dialog-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.97);
+  }
 }
 
 .z1-dialog-form {
@@ -1091,12 +1888,12 @@ input[type='range'] {
   bottom: 24px;
   z-index: 50;
   transform: translateX(-50%);
-  padding: 10px 16px;
+  padding: 10px 18px;
   border-radius: 999px;
-  background: var(--accent);
+  background: linear-gradient(180deg, #8649f0, #6d28d9);
   color: #fff;
   font-weight: 500;
-  box-shadow: var(--shadow);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 12px 32px rgba(62, 20, 140, 0.4);
   animation: z1-toast-in 0.18s ease-out;
 }
 
@@ -1130,8 +1927,11 @@ input[type='range'] {
 
 @media (prefers-reduced-motion: reduce) {
   .z1-run-status[data-status='running'] .z1-run-dot,
+  .z1-link-dot,
+  .z1-menu-list,
+  .z1-dialog[open],
   .z1-toast {
-    animation: none;
+    animation: none !important;
   }
 }
 
@@ -1174,7 +1974,7 @@ input[type='range'] {
   padding: 10px 14px 10px 34px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--bg);
+  background: var(--well);
   color: var(--muted);
   font-size: 13px;
   transition:
@@ -1399,7 +2199,7 @@ input[type='range'] {
   padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 6px;
-  background: var(--bg);
+  background: var(--well);
   font-size: 12.5px;
   overflow-x: auto;
 }
@@ -1499,8 +2299,8 @@ input[type='range'] {
 }
 .z1-about-legal {
   padding: 12px 14px;
-  border-radius: 8px;
-  background: var(--bg);
+  border-radius: 10px;
+  background: var(--well);
   font-size: 12.5px;
   line-height: 1.5;
   color: var(--muted);
@@ -1529,4 +2329,20 @@ input[type='range'] {
 .z1-toolbar .z1-btn-run {
   min-width: 82px;
   justify-content: center;
+}
+
+/* A Windows contrast theme brings its own few colours: the chosen one of several buttons takes them. The lamps keep theirs. */
+@media (forced-colors: active) {
+  .z1-mode-btn[aria-pressed='true'],
+  .z1-view-switch button[aria-pressed='true'],
+  .z1-source-btn[aria-pressed='true'] {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+  }
+  .z1-link-dot,
+  .z1-tab.has-activity::after,
+  .z1-source-btn.has-new::after {
+    forced-color-adjust: none;
+  }
 }

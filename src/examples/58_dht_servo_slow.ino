@@ -35,14 +35,6 @@ const int STEP_TIME = 15;   // milliseconds per degree: the speed of the move
 DHT dht(DHT_PIN, DHT22);
 Servo myServo;
 
-// Turns the servo slowly from 0 to 180 degrees, one degree at a time
-void turnSlowly() {
-  for (int angle = 0; angle <= 180; angle++) {
-    myServo.write(angle);
-    delay(STEP_TIME);
-  }
-}
-
 void setup() {
   Serial.begin(9600);
   dht.begin();
@@ -56,18 +48,20 @@ void loop() {
 
   if (isnan(temperature)) {
     Serial.println("DHT22 error (is it plugged in?)");
-    return;
-  }
-
-  Serial.print("Temperature: ");
-  Serial.print(temperature, 1);
-  Serial.println(" C");
-
-  if (temperature > LIMIT_C) {
-    Serial.println("Too warm: opening");
-    turnSlowly();                // 0 -> 180, one degree every 15 ms
   } else {
-    Serial.println("OK: closed");
-    myServo.write(0);            // back to closed at once
+    Serial.print("Temperature: ");
+    Serial.print(temperature, 1);
+    Serial.println(" C");
+
+    if (temperature > LIMIT_C) {
+      Serial.println("Too warm: opening");
+      for (int angle = 0; angle <= 180; angle++) {   // 0, 1, 2, ... 180 degrees
+        myServo.write(angle);
+        delay(STEP_TIME);
+      }
+    } else {
+      Serial.println("OK: closed");
+      myServo.write(0);                              // back to closed at once
+    }
   }
 }

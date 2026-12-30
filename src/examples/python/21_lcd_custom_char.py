@@ -23,7 +23,7 @@ EXPECTED BEHAVIOUR
     500 ms, then big for 500 ms, and so on.
 
 TRY THIS
-  - Draw a smiley: change the bits of heart_big.
+  - Draw a smiley: change the bits of big_heart.
   - Show the humidity on the second row instead of the text.
 """
 import dht
@@ -31,16 +31,13 @@ from machine import Pin
 from zero1 import LCD, DHT_PIN
 import time
 
-HEART_SMALL = 0            # slot numbers of our custom characters (0..7)
-HEART_BIG = 1
 DEGREE = 223               # code of the degree symbol in the LCD font
-HEART_COL = 2              # column where the heart is drawn on row 2
 
 lcd = LCD()
 sensor = dht.DHT22(Pin(DHT_PIN))
 
 # A custom character is 8 rows of 5 dots: 1 = dot on, 0 = dot off
-heart_small = [
+small_heart = [
     0b00000,
     0b00000,
     0b01010,
@@ -51,7 +48,7 @@ heart_small = [
     0b00000,
 ]
 
-heart_big = [
+big_heart = [
     0b00000,
     0b01010,
     0b11111,
@@ -62,17 +59,14 @@ heart_big = [
     0b00000,
 ]
 
-lcd.custom_char(HEART_SMALL, heart_small)   # store our drawings in the LCD
-lcd.custom_char(HEART_BIG, heart_big)
+lcd.custom_char(1, small_heart)    # store our drawings in the LCD: number 1 ...
+lcd.custom_char(2, big_heart)      # ... and number 2
 
 lcd.move_to(0, 1)
-lcd.putstr("I ")
-lcd.putchar(chr(HEART_BIG))  # shows custom character number 1
-lcd.putstr(" ZERO1")
+lcd.putstr("I   ZERO1")            # the heart goes in the gap (column 2)
 
-
-def show_temperature():
-    """Draws the temperature on the first row, for example "Temp: 24.0<deg>C"."""
+while True:
+    # Row 1: the temperature, for example "Temp: 24.0<deg>C"
     lcd.move_to(0, 0)
     lcd.putstr("Temp: ")
     try:
@@ -84,19 +78,11 @@ def show_temperature():
     lcd.putchar(chr(DEGREE))                        # the degree symbol
     lcd.putstr("C  ")                               # the spaces erase leftovers of a longer number
 
-
-def draw_heart(which):
-    """Draws one heart (HEART_SMALL or HEART_BIG) on the second row."""
-    lcd.move_to(HEART_COL, 1)
-    lcd.putchar(chr(which))
-
-
-while True:
-    show_temperature()
-
-    # Two heartbeats take 2 s; then the temperature is refreshed
+    # Row 2: two heartbeats (2 s), then the temperature is read again
     for _ in range(2):
-        draw_heart(HEART_SMALL)
+        lcd.move_to(2, 1)
+        lcd.putchar(chr(1))                         # the small heart
         time.sleep(0.5)
-        draw_heart(HEART_BIG)
+        lcd.move_to(2, 1)
+        lcd.putchar(chr(2))                         # the big heart
         time.sleep(0.5)

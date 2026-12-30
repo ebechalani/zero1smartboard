@@ -4,8 +4,8 @@
   ZERO1 Smart Board - 02 Traffic lights
   -------------------------------------
   WHAT IT TEACHES
-    - Driving several LEDs together.
-    - Writing your own function with parameters: setLights(red, green).
+    - Driving several LEDs together: one line of code per LED.
+    - A program is a list of steps: STOP, GO, GET READY, and again.
     - Repeating something a fixed number of times with a for loop.
     - LED_BUILTIN is the small "L" LED of the Arduino UNO (pin 13).
 
@@ -30,9 +30,7 @@ const int LED_GREEN = A2;
 
 #line 29 "02_traffic_lights.ino"
 void setup();
-#line 37 "02_traffic_lights.ino"
-void setLights(int red, int green);
-#line 42 "02_traffic_lights.ino"
+#line 36 "02_traffic_lights.ino"
 void loop();
 #line 29 "02_traffic_lights.ino"
 void setup() {
@@ -42,21 +40,17 @@ void setup() {
   Serial.begin(9600);
 }
 
-// Switches both LEDs at once. Each parameter is HIGH or LOW.
-void setLights(int red, int green) {
-  digitalWrite(LED_RED, red);
-  digitalWrite(LED_GREEN, green);
-}
-
 void loop() {
-  // --- STOP ---
-  setLights(HIGH, LOW);
+  // --- STOP: red on, green off ---
+  digitalWrite(LED_RED, HIGH);
+  digitalWrite(LED_GREEN, LOW);
   digitalWrite(LED_BUILTIN, HIGH);
   Serial.println("RED");
   delay(2000);
 
-  // --- GO ---
-  setLights(LOW, HIGH);
+  // --- GO: red off, green on ---
+  digitalWrite(LED_RED, LOW);
+  digitalWrite(LED_GREEN, HIGH);
   digitalWrite(LED_BUILTIN, LOW);
   Serial.println("GREEN");
   delay(2000);

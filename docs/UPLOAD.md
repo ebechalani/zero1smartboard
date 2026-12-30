@@ -21,7 +21,7 @@ checks it on a real board, and how the compiler is published.
 | Worker | `src/upload/toolchain/worker.ts` | A module Web Worker: downloads the tools with `WebAssembly.compileStreaming` (progress events), keeps the compiled modules, runs one fresh instance per tool call, answers `build` messages. The page never freezes. |
 | Build | `src/upload/toolchain/{ino,arduino-build,diagnostics}.ts` | `.ino` → `.cpp` with prototypes and `#line` directives (identical to arduino-cli's output), the four tool calls with the exact `avr-g++ -###` arguments from the bundle manifest, `avr-size`-style sizes, gcc/ld messages mapped to `.ino` lines with plain-English hints. |
 | Uploader | `src/upload/serial/` | Intel HEX parser, STK500v1 client, Web Serial adapter: DTR/RTS reset (250 ms low, 100 ms high), one `GET_SYNC` in flight with a 500 ms timeout (Optiboot's LED-flash window), 115200 then 57600 (old ATmegaBOOT), full 0xFF-padded pages, read-back verify, abort, stable error codes. |
-| UI | `src/upload/ui/upload-dialog.ts`, `src/upload/upload.css` | The dialog: *Downloading the compiler* → *Compiling* (with "Sketch uses X bytes (Y%)") → *Choose your board* → *Uploading (page x of y)* → *Done*. Compile errors list the line and a hint and go to the console. |
+| UI | `src/upload/ui/upload-dialog.ts`, `src/upload/upload.css` | The dialog (the Serial Monitor on the real board: §7): *Downloading the compiler* → *Compiling* (with "Sketch uses X bytes (Y%)") → *Choose your board* → *Uploading (page x of y)* → *Done*. Compile errors list the line and a hint and go to the console. |
 | API | `src/upload/service.ts`, `src/upload/index.ts` | `detectUploadSupport()`, `UploadService` (`prepare`, `build`, `requestPort`, `upload`), `installUploadButton()`. |
 
 The sketch is compiled without link-time optimisation (the wasm linker has no
@@ -157,11 +157,11 @@ the times. Everything below was verified only on an emulated board: the
 |---|---|---|
 | 0 | Plug in the board. Open the simulator, load *Examples › Blink the red LED*, click **Upload to board**. | The chooser's port name (expect *USB-SERIAL CH340 (COMx)* / `/dev/cu.usbserial-…`), the OS and browser version |
 | 1 | Wait for *Done*. Open *Details*. | "bootloader 4.4" (expect 4.4), "115200 baud", the total ms (expect 1–3 s), any "sync … try 2" lines |
-| 2 | Look at the board. | The red LED (A1) blinks once per second? Serial Monitor of the simulator is not involved. |
+| 2 | Look at the board, then press **Open the Serial Monitor**. | The red LED (A1) blinks once per second? *Real board* shows *ON* and *OFF* in the same rhythm? |
 | 3 | Load *Buzzer melody*, upload. | Time; the melody plays? |
 | 4 | Load *Smart greenhouse* (needs the DHT22 and LCD plugged in), upload. | Time; the LCD shows *T:..C H:..%* and the fan line? The sketch should use about 8,800 bytes |
 | 5 | Upload again and **unplug the USB cable** while the pages count up. | Expect *Upload failed* with "Lost the connection to the board" (code PORT) |
-| 6 | Open the Arduino IDE's Serial Monitor on the same port, then click Upload. | Windows: expect "used by another program"; macOS/Linux: expect "No answer from the board — is the Arduino IDE Serial Monitor…". Close the monitor. |
+| 6 | Disconnect the simulator's Serial Monitor, open the Arduino IDE's on the same port, then click Upload. | Windows: expect "used by another program"; macOS/Linux: expect "No answer from the board — is the Arduino IDE Serial Monitor…". Close the monitor. |
 | 7 | Click Upload; while *Connecting to the board…* shows, **press the RESET button** on the board. | Does it still sync? (the manual-reset path) |
 | 8 | In the Arduino IDE, upload any sketch the usual way. | Still works? (the bootloader is untouched) |
 | 9 | Load *Smart greenhouse* again, Upload, note the compile stage. | First compile ms vs second compile ms (expect < 1 s warm) |
@@ -274,3 +274,70 @@ which replace the unlicensed / no-derivatives originals with the same API.
 | *Verification failed* (VERIFY_FAILED) | Flash write failed, damaged board, bad cable | Retry; another cable; the Arduino IDE gives the same |
 | Upload works, the Arduino IDE later says "not in sync" | Unrelated: the IDE's own port selection | Choose the port in the IDE's Tools menu |
 | Old Nano-style board with ATmegaBOOT | Handled: the uploader falls back to 57600 baud and the 30,720-byte limit | nothing |
+
+## 7. The Serial Monitor on the real board
+
+The Serial Monitor tab has two sources, each with its own output, and a switch
+between them: **Simulation** (what the simulated board prints) and **Real board**
+(what the board on the USB cable prints). Before this, the tab showed the
+simulation only, also with a board plugged in, and a teacher read the
+simulation's values thinking they came from the board.
+
+| Piece | Where | What |
+|---|---|---|
+| Ports | `src/upload/serial/board-ports.ts` | `BoardPorts`: the chooser, the ports granted earlier, the board used last (§2). One instance for Upload and the Serial Monitor, so the student picks the board once, whichever asks first. |
+| Line | `src/upload/serial/board-serial.ts` | `BoardSerial`: opens the port, resets the board (DTR, like opening the Arduino IDE's monitor, so the output starts with `setup()`), reads UTF-8 text, sends what the student types, waits for a pulled cable. No DOM. |
+| UI | `src/ui/serial-monitor.ts` | The switch, the row with the state, the speed and **Connect the board…** / **Disconnect**, one output per source, the send box for the one that is shown. |
+
+Rules:
+
+- **When it connects.** On Connect, or when the real board's output comes on screen
+  and the board was chosen before (no click, no chooser). It then stays connected,
+  also while another tab is shown, until **Disconnect**, an upload or the end of the
+  page. After **Disconnect** nothing connects by itself until Connect, or an upload
+  of a sketch that prints.
+- **The Arduino IDE.** It cannot open a port the page holds, so its button in the
+  header disconnects like **Disconnect** (`BoardSerial.release()`), and the row says
+  that the IDE can use the board now.
+- **Another board.** While nothing is connected, the row offers **Choose another
+  board…**, which always brings the chooser. With several boards plugged in, the
+  monitor stays with its own: the one it read last, or the one of the last upload.
+- **Speed.** It starts with the number in the program's `Serial.begin(…)`, looked up
+  each time the real board's output comes on screen, and can be changed; an upload
+  sets it to the uploaded sketch's. `detectBaud()` skips comments and other objects'
+  `begin()` and knows constants (`#define BAUD 115200`); when it finds no number, the
+  speed stays as it is. The wrong speed shows unreadable characters (`\uFFFD`). On
+  some systems the browser reports framing or parity errors instead, or nothing but
+  breaks when the line is much faster than the sketch (115200 for 9600). They count the
+  same; breaks from the fourth in a row, as eight characters each, because the browser
+  makes one or two out of a whole line of text. With a quarter or more of them, a line
+  says to set the speed to the sketch's.
+- **Upload.** A serial port has one owner at a time. The dialog borrows the port
+  (`UploadMonitor.lend()`) and gives it back in every case (`takeBack()`); after a
+  successful upload of a sketch with `Serial.begin()` the monitor shows the real
+  board, and **Done** offers **Open the Serial Monitor**.
+- **Run** is the simulation: the monitor turns to it, unless the tab is open and shows
+  the connected board.
+- **The cable.** When it is pulled, the output says so, and the line comes back when
+  the board is plugged in again, also when it was pulled during an upload, and never
+  with another board that is plugged in too. Chrome hands out a new port object then
+  (`BoardPorts.again()` knows it by its USB ids), and on macOS, Linux and ChromeOS it
+  forgets a board whose USB chip has no serial number (most CH340): the row then asks
+  to connect it again, and Connect brings the chooser unless the board itself is back.
+  What is picked there is taken, whatever was plugged in or pulled meanwhile. A
+  connection that breaks three times within seconds stops with a message.
+- **A port that hangs.** Closing waits 3 seconds at most, so that an upload can go on.
+  An `open()` that was given up is waited for before the next one: Chrome refuses a
+  second `open()` while the first is under way.
+- **Errors.** A port held by another program (the Arduino IDE's Serial Monitor)
+  says which one to close. Browsers without Web Serial say to use Chrome or Edge.
+- **Fast boards.** Text is shown in batches (every 40 ms), the last 5000 lines are
+  kept, and a line without an end is cut after 2000 characters on screen.
+
+The teacher's review frame shows the simulation only.
+
+Tests: `tests/board-serial.test.ts` (the line, on a fake port and against the real
+Optiboot and a compiled sketch in the emulator), `tests/serial-monitor-board.test.ts`
+(the tab), `tests/app-board-serial.test.ts` (Run, Upload and the tab together).
+On a real board: load *Show the light level on the Serial Monitor*, upload, press
+**Open the Serial Monitor**, cover the LDR: the numbers follow the hand.

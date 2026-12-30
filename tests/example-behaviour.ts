@@ -162,7 +162,7 @@ export function behaviourKit(sourceOf: SourceOf): BehaviourKit {
   return { runExample, drive, timeline, highPulses };
 }
 
-/** Every value the 7-segment latch held at a rising edge of the latch pin (D11). */
+/** The patterns the 7-segment display showed, in order (latched at a rising edge of D11; the same pattern sent again is not a change). */
 function latchedSequence(kit: BehaviourKit, id: string, before: (b: Zero1Board) => void, stopAfterMs: number) {
   const seen: number[] = [];
   return kit
@@ -171,7 +171,8 @@ function latchedSequence(kit: BehaviourKit, id: string, before: (b: Zero1Board) 
       before: (b) => {
         before(b);
         b.on((e) => {
-          if (e.type === 'digitalWrite' && e.pin === 11 && e.level === 1) seen.push(b.sevenSeg.state.latched);
+          if (e.type !== 'digitalWrite' || e.pin !== 11 || e.level !== 1) return;
+          if (b.sevenSeg.state.latched !== seen.at(-1)) seen.push(b.sevenSeg.state.latched);
         });
       },
     })
@@ -441,6 +442,11 @@ export const EXAMPLE_BEHAVIOUR: readonly ExampleBehaviour[] = [
       expect(lcdRow(hot.board, 1)).toMatch(/^TOO HOT! Fan ON/);
       const blinks = hot.events.filter((e) => e.type === 'digitalWrite' && e.pin === 15);
       expect(blinks.length).toBeGreaterThanOrEqual(2);
+      const unplugged = await runExample('31_greenhouse', { stopAfterMs: 2500, before: (b) => b.dht.setConnected(false) });
+      expect(text(unplugged)).toBe('Sensor error: no answer from the DHT22\n'); // and no "T=nan" before it
+      expect(lcdRow(unplugged.board, 0)).toMatch(/^Sensor error!/);
+      expect(lcdRow(unplugged.board, 1)).toMatch(/^Check the DHT22/);
+      expect(unplugged.board.motor.state.running).toBe(false);
     },
   },
   {
@@ -692,7 +698,7 @@ export const EXAMPLE_BEHAVIOUR: readonly ExampleBehaviour[] = [
   {
     id: '53_ultrasonic_red_green',
     suite: 'Ultrasonic examples',
-    name: '53_ultrasonic_red_green lights green at 10 cm or more and red under 10 cm',
+    name: '53_ultrasonic_red_green lights green at 10 cm or more, red under 10 cm, and nothing without an echo',
     async check({ runExample }) {
       const far = await runExample('53_ultrasonic_red_green', { stopAfterMs: 300 });
       expect(far.board.ledGreen.state.on).toBe(true);
@@ -702,6 +708,9 @@ export const EXAMPLE_BEHAVIOUR: readonly ExampleBehaviour[] = [
       expect(near.board.ledRed.state.on).toBe(true);
       expect(near.board.ledGreen.state.on).toBe(false);
       expect(text(near)).toContain('-> too close!');
+      const noEcho = await runExample('53_ultrasonic_red_green', { stopAfterMs: 300, before: (b) => b.ultrasonic.setConnected(false) });
+      expect(text(noEcho)).toBe('No echo (is the sensor plugged in?)\n');
+      expect([noEcho.board.ledRed.state.on, noEcho.board.ledGreen.state.on]).toEqual([false, false]);
     },
   },
   {

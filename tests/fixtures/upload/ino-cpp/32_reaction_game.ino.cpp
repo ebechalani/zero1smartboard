@@ -4,11 +4,12 @@
   ZERO1 Smart Board - 32 Reaction game (project)
   ----------------------------------------------
   WHAT IT TEACHES
-    - A small game with a clear sequence: wait for START, count down, wait a
+    - A small game is a list of steps: wait for START, count down, wait a
       random time, GO, measure the reaction time.
-    - random(min, max) and randomSeed(): the wait is different every time.
-    - Measuring a duration with millis(): stop - start.
-    - Waiting for a button inside a while loop, and leaving loop() early with return.
+    - Waiting for a button with a while loop.
+    - random(min, max) gives a different number every time.
+    - Measuring a duration with millis(): the time at the end minus the time
+      at the start.
 
   PARTS AND PINS
     - Button 1 (A) ....... D7  START
@@ -22,19 +23,17 @@
     1. Serial prints "Press Button 1 to start..." and the display is blank.
     2. Press Button 1: the display counts 3, 2, 1 (one per second, short beep each).
     3. The display goes blank for a random time between 1 and 3 s.
-       If you press Button 2 during that time: the red LED lights for 1.5 s, a
-       low tone sounds, Serial prints "Too early! You lose this round." and
-       the game returns to step 1.
-    4. GO: the display shows 8, the green LED lights and a beep sounds.
-       Press Button 2 as fast as you can.
-    5. Serial prints "Your reaction time: 312 ms" (your value), "New record!"
-       when it is the best so far, and "Best time: ... ms". The display shows
-       the tenths of a second (3 for 312 ms; 9 means 900 ms or more) for 3 s,
-       then the game returns to step 1.
+       If Button 2 is already down at the end of that time: the red LED lights
+       for 1.5 s, a low tone sounds, Serial prints "Too early! You lose this
+       round." and the game returns to step 1.
+    4. GO: the green LED lights and a beep sounds. Press Button 2 as fast as
+       you can.
+    5. Serial prints "Your reaction time: 312 ms" (your value), and the game
+       returns to step 1.
 
   TRY THIS
     - Show the reaction time on the LCD.
-    - Give the red LED to a second player and make it a duel.
+    - Keep the best time in a variable and print "New record!".
 */
 
 const int BUTTON_A = 7;      // START button
@@ -46,41 +45,14 @@ const int DATA_PIN = 12;
 const int LATCH_PIN = 11;
 const int CLOCK_PIN = 10;
 
-// Segment patterns for the digits 0..9 (see 05_seven_segment_counter)
-const byte DIGITS[10] = { 0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F };
-const byte BLANK = 0x00;     // all segments off
+// Segment patterns: blank, 1, 2, 3 (see 05_seven_segment_counter)
+const byte DIGITS[4] = { 0x00, 0x06, 0x5B, 0x4F };
 
-unsigned long bestTime = 0;  // best reaction time so far (0 = none yet)
-
-// Sends one 8-bit pattern to the 7-segment display
-#line 54 "32_reaction_game.ino"
-void showPattern(byte pattern);
-#line 60 "32_reaction_game.ino"
-void showDigit(int n);
-#line 65 "32_reaction_game.ino"
-void waitForPress(int pin);
-#line 71 "32_reaction_game.ino"
+#line 49 "32_reaction_game.ino"
 void setup();
-#line 86 "32_reaction_game.ino"
+#line 63 "32_reaction_game.ino"
 void loop();
-#line 54 "32_reaction_game.ino"
-void showPattern(byte pattern) {
-  digitalWrite(LATCH_PIN, LOW);
-  shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, pattern);
-  digitalWrite(LATCH_PIN, HIGH);
-}
-
-void showDigit(int n) {
-  showPattern(DIGITS[n]);
-}
-
-// Does nothing until the button on this pin is pressed
-void waitForPress(int pin) {
-  while (digitalRead(pin) == LOW) {
-    // keep checking
-  }
-}
-
+#line 49 "32_reaction_game.ino"
 void setup() {
   pinMode(BUTTON_A, INPUT);
   pinMode(BUTTON_B, INPUT);
@@ -91,72 +63,60 @@ void setup() {
   pinMode(LATCH_PIN, OUTPUT);
   pinMode(CLOCK_PIN, OUTPUT);
   Serial.begin(9600);
-  showPattern(BLANK);
   Serial.println("REACTION GAME");
-  Serial.println("When the display shows 8 and the green LED lights, press Button 2 as fast as you can!");
+  Serial.println("When the green LED lights, press Button 2 as fast as you can!");
 }
 
 void loop() {
-  Serial.println("Press Button 1 to start...");
-  waitForPress(BUTTON_A);
-  randomSeed(millis());   // nobody presses at the same millisecond twice: a good random seed
+  // --- 1. The display is blank; wait for the START button ---
+  digitalWrite(LATCH_PIN, LOW);
+  shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, DIGITS[0]);
+  digitalWrite(LATCH_PIN, HIGH);
 
-  // Countdown 3, 2, 1 with a short beep at each number
+  Serial.println("Press Button 1 to start...");
+  while (digitalRead(BUTTON_A) == LOW) {
+    // not pressed yet: keep checking
+  }
+  randomSeed(millis());   // nobody presses at the same millisecond twice
+
+  // --- 2. Count down 3, 2, 1 with a short beep at each number ---
   for (int n = 3; n >= 1; n--) {
-    showDigit(n);
+    digitalWrite(LATCH_PIN, LOW);
+    shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, DIGITS[n]);
+    digitalWrite(LATCH_PIN, HIGH);
     tone(BUZZER_PIN, 800, 100);
     delay(1000);
   }
-  showPattern(BLANK);
 
-  // Wait a random time between 1 and 3 s. Pressing during this time = too early!
-  unsigned long waitTime = random(1000, 3000);
-  unsigned long waitStart = millis();
-  bool tooEarly = false;
-  while (millis() - waitStart < waitTime) {
-    if (digitalRead(BUTTON_B) == HIGH) {
-      tooEarly = true;
-      break;
-    }
-  }
+  // --- 3. Blank again, and wait a random time between 1 and 3 s ---
+  digitalWrite(LATCH_PIN, LOW);
+  shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, DIGITS[0]);
+  digitalWrite(LATCH_PIN, HIGH);
+  delay(random(1000, 3000));
 
-  if (tooEarly) {
+  if (digitalRead(BUTTON_B) == HIGH) {
+    // --- Button 2 is already down: too early! ---
     Serial.println("Too early! You lose this round.");
     digitalWrite(LED_RED, HIGH);
     tone(BUZZER_PIN, 200, 500);
     delay(1500);
     digitalWrite(LED_RED, LOW);
-    return;   // back to the start of loop()
+  } else {
+    // --- 4. GO! The stopwatch starts and stops at Button 2 ---
+    digitalWrite(LED_GREEN, HIGH);
+    tone(BUZZER_PIN, 1500, 150);
+    unsigned long start = millis();
+    while (digitalRead(BUTTON_B) == LOW) {
+      // not pressed yet: keep checking
+    }
+    unsigned long reaction = millis() - start;
+    digitalWrite(LED_GREEN, LOW);
+
+    // --- 5. The result ---
+    Serial.print("Your reaction time: ");
+    Serial.print(reaction);
+    Serial.println(" ms");
+    delay(1000);
   }
-
-  // GO! Show 8, light the green LED, beep, and start the stopwatch
-  showDigit(8);
-  digitalWrite(LED_GREEN, HIGH);
-  tone(BUZZER_PIN, 1500, 150);
-  unsigned long goTime = millis();
-
-  waitForPress(BUTTON_B);
-  unsigned long reaction = millis() - goTime;   // the stopwatch stops here
-  digitalWrite(LED_GREEN, LOW);
-
-  Serial.print("Your reaction time: ");
-  Serial.print(reaction);
-  Serial.println(" ms");
-  if (bestTime == 0 || reaction < bestTime) {
-    bestTime = reaction;
-    Serial.println("New record!");
-  }
-  Serial.print("Best time: ");
-  Serial.print(bestTime);
-  Serial.println(" ms");
-
-  // Score on the display: tenths of a second (0 = under 100 ms, 9 = 900 ms or more)
-  int score = reaction / 100;
-  if (score > 9) {
-    score = 9;
-  }
-  showDigit(score);
-  delay(3000);
-  showPattern(BLANK);
 }
 

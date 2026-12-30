@@ -31,16 +31,6 @@ const int BEEP_TIME = 50;     // milliseconds of sound
 const int MIN_PAUSE = 50;     // milliseconds: the fastest beeps
 const int MAX_PAUSE = 1000;   // milliseconds: the slowest beeps
 
-float readDistanceCm() {
-  digitalWrite(TRIG_PIN, LOW);
-  delayMicroseconds(2);
-  digitalWrite(TRIG_PIN, HIGH);
-  delayMicroseconds(10);
-  digitalWrite(TRIG_PIN, LOW);
-  long duration = pulseIn(ECHO_PIN, HIGH, 30000);
-  return duration * 0.0343 / 2;
-}
-
 void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
@@ -49,26 +39,32 @@ void setup() {
 }
 
 void loop() {
-  float distance = readDistanceCm();
+  // Send a 10 microsecond pulse on TRIG, then time the echo
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+  long duration = pulseIn(ECHO_PIN, HIGH, 30000);   // microseconds (0 = no echo)
+  float distance = duration * 0.0343 / 2;           // centimetres
 
-  if (distance <= 0) {
+  if (duration == 0) {
     Serial.println("No echo (is the sensor plugged in?)");
     delay(500);
-    return;
+  } else {
+    // 10 ms per centimetre, kept between 50 and 1000 ms
+    int pause = distance * 10;                       // 49.7 cm -> 497 ms
+    pause = constrain(pause, MIN_PAUSE, MAX_PAUSE);
+
+    Serial.print("Distance: ");
+    Serial.print(distance, 1);
+    Serial.print(" cm -> pause ");
+    Serial.print(pause);
+    Serial.println(" ms");
+
+    digitalWrite(BUZZER, HIGH);                      // beep ...
+    delay(BEEP_TIME);
+    digitalWrite(BUZZER, LOW);
+    delay(pause);                                    // ... then wait
   }
-
-  // 10 ms per centimetre, kept between 50 and 1000 ms
-  int pause = distance * 10;                   // 49.7 cm -> 497 ms (the decimals are dropped)
-  pause = constrain(pause, MIN_PAUSE, MAX_PAUSE);
-
-  Serial.print("Distance: ");
-  Serial.print(distance, 1);
-  Serial.print(" cm -> pause ");
-  Serial.print(pause);
-  Serial.println(" ms");
-
-  digitalWrite(BUZZER, HIGH);
-  delay(BEEP_TIME);
-  digitalWrite(BUZZER, LOW);
-  delay(pause);
 }

@@ -10,6 +10,7 @@ import { uploadWithWebSerial, WebSerialUploadPort, requestBoardPort, UNO_USB_FIL
 import type { WebSerialPortLike } from '../src/upload/serial/webserial';
 import { UploadError } from '../src/upload/serial/errors';
 import { LAST_PORT_KEY, UploadService } from '../src/upload/service';
+import { FakeBoardPort } from './fakes/upload/fake-serial';
 import { RealtimeSimSerialPort } from './fakes/upload/realtime-webserial';
 import { newOptibootUno, compareFlash, readText, fixture } from './fakes/upload/scenario';
 import type { UploadProgress } from '../src/upload/serial/uploader';
@@ -236,6 +237,32 @@ test('a port that never opens (a Bluetooth port picked from every serial port) i
     const cancelled = WebSerialUploadPort.open({ ...hanging, open: () => new Promise<void>(() => {}) } as unknown as WebSerialPortLike, 115200, abort.signal).catch((e) => e);
     abort.abort(); // Cancel / Esc during "Connecting to the board…"
     assert.equal(((await cancelled) as UploadError).code, 'ABORTED');
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('an open() given up while the browser is still at it: the next one waits for it, since Chrome refuses two at a time', async () => {
+  vi.useFakeTimers();
+  try {
+    const port = new FakeBoardPort();
+    let opens!: () => void;
+    port.openGate = new Promise((resolve) => (opens = resolve));
+    const abort = new AbortController();
+    const first = WebSerialUploadPort.open(port, 9600, abort.signal).catch((e) => e);
+    await vi.advanceTimersByTimeAsync(10);
+    abort.abort(); // the Serial Monitor lets go of the port for an upload
+    assert.equal(((await first) as UploadError).code, 'ABORTED');
+    const cancelled = new AbortController();
+    const second = WebSerialUploadPort.open(port, 57600, cancelled.signal).catch((e) => e);
+    const third = WebSerialUploadPort.open(port, 115200);
+    cancelled.abort(); // given up before its turn: never opened
+    assert.equal(((await second) as UploadError).code, 'ABORTED');
+    opens();
+    await vi.advanceTimersByTimeAsync(10);
+    const up = await third;
+    assert.deepEqual([port.opens, port.closes, port.open_], [[9600, 115200], 1, true]);
+    await up.close();
   } finally {
     vi.useRealTimers();
   }

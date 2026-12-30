@@ -4,10 +4,11 @@
   ZERO1 Smart Board - 03 Buzzer melody
   ------------------------------------
   WHAT IT TEACHES
-    - tone(pin, frequency) makes the buzzer sing a note; noTone(pin) stops it.
-    - Storing a melody in two arrays: the notes and how long each one lasts.
-    - #define gives a name to a number, like const int does.
-    - sizeof(array) / sizeof(array[0]) counts the elements of an array.
+    - tone(pin, frequency, time) plays one note on the buzzer. A bigger
+      frequency is a higher note. The note stops by itself after `time` ms.
+    - delay() waits until it is time for the next note.
+    - Giving names to numbers: DO, RE, MI are easier to read than 262, 294, 330.
+    - A for loop plays each part of the song twice.
 
   PARTS AND PINS
     - Buzzer ............. D8
@@ -16,58 +17,30 @@
 
   EXPECTED BEHAVIOUR
     - Serial prints "Playing Frere Jacques", then the buzzer plays the 32 notes
-      of "Frere Jacques" (each note is followed by 50 ms of silence).
-    - The song lasts about 14.4 s, then there is a 2 s pause, and it starts again.
+      of "Frere Jacques": 4 parts, each one twice, about 13 s in total.
+    - Then there is a 2 s pause, and the song starts again.
 
   TRY THIS
-    - Change the durations to play faster or slower.
-    - Write your own melody: add notes to the tables (both tables must have the
-      same number of entries).
+    - Change 350 to 100: the notes become short and jumpy.
+    - Write your own song: two lines of code per note, tone() then delay().
 */
-
-// Frequencies of the musical notes we need, in hertz (Hz)
-#define NOTE_G3 196
-#define NOTE_C4 262
-#define NOTE_D4 294
-#define NOTE_E4 330
-#define NOTE_F4 349
-#define NOTE_G4 392
-#define NOTE_A4 440
 
 const int BUZZER_PIN = 8;
 
-// The song "Frere Jacques": one entry per note
-int melody[] = {
-  NOTE_C4, NOTE_D4, NOTE_E4, NOTE_C4,   // Fre-re Jac-ques
-  NOTE_C4, NOTE_D4, NOTE_E4, NOTE_C4,   // Fre-re Jac-ques
-  NOTE_E4, NOTE_F4, NOTE_G4,            // Dor-mez vous?
-  NOTE_E4, NOTE_F4, NOTE_G4,            // Dor-mez vous?
-  NOTE_G4, NOTE_A4, NOTE_G4, NOTE_F4, NOTE_E4, NOTE_C4,   // Son-nez les ma-ti-nes
-  NOTE_G4, NOTE_A4, NOTE_G4, NOTE_F4, NOTE_E4, NOTE_C4,   // Son-nez les ma-ti-nes
-  NOTE_C4, NOTE_G3, NOTE_C4,            // Ding dang dong
-  NOTE_C4, NOTE_G3, NOTE_C4             // Ding dang dong
-};
+// The notes of the song: their frequencies in hertz (Hz)
+const int DO = 262;
+const int RE = 294;
+const int MI = 330;
+const int FA = 349;
+const int SOL = 392;
+const int LA = 440;
+const int LOW_SOL = 196;   // the SOL below DO
 
-// How long each note lasts, in milliseconds (same order as the melody)
-int durations[] = {
-  400, 400, 400, 400,
-  400, 400, 400, 400,
-  400, 400, 800,
-  400, 400, 800,
-  200, 200, 200, 200, 400, 400,
-  200, 200, 200, 200, 400, 400,
-  400, 400, 800,
-  400, 400, 800
-};
-
-// Number of notes = size of the whole array / size of one element
-const int NOTE_COUNT = sizeof(melody) / sizeof(melody[0]);
-
-#line 64 "03_buzzer_melody.ino"
+#line 37 "03_buzzer_melody.ino"
 void setup();
-#line 69 "03_buzzer_melody.ino"
+#line 42 "03_buzzer_melody.ino"
 void loop();
-#line 64 "03_buzzer_melody.ino"
+#line 37 "03_buzzer_melody.ino"
 void setup() {
   pinMode(BUZZER_PIN, OUTPUT);
   Serial.begin(9600);
@@ -76,13 +49,54 @@ void setup() {
 void loop() {
   Serial.println("Playing Frere Jacques");
 
-  for (int i = 0; i < NOTE_COUNT; i++) {
-    tone(BUZZER_PIN, melody[i]);   // start the note
-    delay(durations[i]);           // let it sound
-    noTone(BUZZER_PIN);            // stop it
-    delay(50);                     // a short silence separates two notes
+  // Part 1, twice: "Fre-re Jac-ques"
+  for (int i = 0; i < 2; i++) {
+    tone(BUZZER_PIN, DO, 350);        // the note sounds for 350 ms ...
+    delay(400);                       // ... and the next one starts after 400 ms
+    tone(BUZZER_PIN, RE, 350);
+    delay(400);
+    tone(BUZZER_PIN, MI, 350);
+    delay(400);
+    tone(BUZZER_PIN, DO, 350);
+    delay(400);
   }
 
-  delay(2000);                     // pause before playing again
+  // Part 2, twice: "Dor-mez vous?" (the last note is long)
+  for (int i = 0; i < 2; i++) {
+    tone(BUZZER_PIN, MI, 350);
+    delay(400);
+    tone(BUZZER_PIN, FA, 350);
+    delay(400);
+    tone(BUZZER_PIN, SOL, 750);
+    delay(800);
+  }
+
+  // Part 3, twice: "Son-nez les ma-ti-nes" (the first 4 notes are quick)
+  for (int i = 0; i < 2; i++) {
+    tone(BUZZER_PIN, SOL, 150);
+    delay(200);
+    tone(BUZZER_PIN, LA, 150);
+    delay(200);
+    tone(BUZZER_PIN, SOL, 150);
+    delay(200);
+    tone(BUZZER_PIN, FA, 150);
+    delay(200);
+    tone(BUZZER_PIN, MI, 350);
+    delay(400);
+    tone(BUZZER_PIN, DO, 350);
+    delay(400);
+  }
+
+  // Part 4, twice: "Ding dang dong"
+  for (int i = 0; i < 2; i++) {
+    tone(BUZZER_PIN, DO, 350);
+    delay(400);
+    tone(BUZZER_PIN, LOW_SOL, 350);
+    delay(400);
+    tone(BUZZER_PIN, DO, 750);
+    delay(800);
+  }
+
+  delay(2000);                        // pause before playing again
 }
 

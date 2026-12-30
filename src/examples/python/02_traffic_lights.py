@@ -2,8 +2,8 @@
 ZERO1 Smart Board - 02 Traffic lights
 -------------------------------------
 WHAT IT TEACHES
-  - Driving several LEDs together.
-  - Writing your own function with parameters: set_lights(red, green).
+  - Driving several LEDs together: one line of code per LED.
+  - A program is a list of steps: STOP, GO, GET READY, and again.
   - Repeating something a fixed number of times with a for loop.
   - LED_BUILTIN is the small "L" LED of the Arduino UNO (pin 13).
 
@@ -30,22 +30,17 @@ red_led = Pin(LED_RED, Pin.OUT)
 green_led = Pin(LED_GREEN, Pin.OUT)
 l_led = Pin(LED_BUILTIN, Pin.OUT)
 
-
-def set_lights(red, green):
-    """Switches both LEDs at once. Each parameter is 1 (on) or 0 (off)."""
-    red_led.value(red)
-    green_led.value(green)
-
-
 while True:
-    # --- STOP ---
-    set_lights(1, 0)
+    # --- STOP: red on, green off ---
+    red_led.on()
+    green_led.off()
     l_led.on()
     print("RED")
     time.sleep(2)
 
-    # --- GO ---
-    set_lights(0, 1)
+    # --- GO: red off, green on ---
+    red_led.off()
+    green_led.on()
     l_led.off()
     print("GREEN")
     time.sleep(2)

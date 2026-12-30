@@ -24,6 +24,14 @@ export class UploadError extends Error {
   }
 }
 
+/** The chooser was refused at once, without a list: serial ports are blocked for this site (setting or school policy). */
+export const BLOCKED_TEXT =
+  'The browser did not open the list of ports: serial ports are blocked for this site. Click the icon left of the address, ' +
+  'then Site settings → Serial ports → Ask (default), and try again. On a school computer, ask the IT team.';
+
+/** A chooser closed faster than this was not closed by a person: the browser refused it (Chrome: about 10 ms). */
+export const BLOCKED_MS = 250;
+
 export const MESSAGES = {
   noAnswer:
     'No answer from the board — is the Arduino IDE Serial Monitor (or another program or browser tab) using this port? ' +
