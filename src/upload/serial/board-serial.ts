@@ -172,7 +172,10 @@ export class BoardSerial implements BoardLine {
       }
     }
     if (wish !== this.wish) return false;
-    if (port === this.board && (this.state === 'connected' || this.state === 'connecting')) return true; // plugged in while the chooser was open
+    if (port === this.board && (this.state === 'connected' || this.state === 'connecting')) {
+      this.set(this.state); // the line is there already; a problem that was shown is over
+      return true;
+    }
     this.breaks = 0;
     return this.open(port, 1);
   }
@@ -235,7 +238,6 @@ export class BoardSerial implements BoardLine {
     this.lentLine = false;
     if (result) {
       this.board = result.port;
-      void this.noteOthers();
       if (result.baud !== null) {
         this.baud = result.baud;
         this.baudSettled = true;
@@ -312,6 +314,7 @@ export class BoardSerial implements BoardLine {
     const { signal } = abort;
     this.abort = abort;
     this.board = port;
+    void this.noteOthers();
     this.set('connecting');
     return this.job(async () => {
       await this.hangUp();

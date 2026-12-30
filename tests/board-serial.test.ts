@@ -519,6 +519,18 @@ describe('the cable', () => {
     expect([await picked, line.state, again.opens.length, again.resets]).toEqual([true, 'connected', 1, 1]);
   });
 
+  it('picking the connected board once more ends what was said about the chooser', async () => {
+    const { serial, port, line } = rig();
+    void line.connect();
+    await pass(1000);
+    serial.choice = null; // the browser does not open the chooser
+    await line.connect({ otherBoard: true });
+    expect([line.state, line.problem]).toEqual(['connected', expect.stringContaining('did not open the list of ports')]);
+    serial.choice = port;
+    await line.connect({ otherBoard: true });
+    expect([line.state, line.problem, port.resets]).toEqual(['connected', '', 1]);
+  });
+
   it('Disconnect, or an upload, while the chooser is open: what is picked there comes too late', async () => {
     const { serial, port, line } = rig();
     slowChooser(serial, 3000);
@@ -562,6 +574,51 @@ describe('the cable', () => {
     mine.connected = false;
     await pass(5000);
     expect([line.state, other.opens.length]).toEqual(['unplugged', 0]);
+  });
+
+  describe('after a change to a second board of the same kind', () => {
+    /** `first` was connected, then `second` is picked in the chooser. */
+    async function change(prepare: (second: FakeBoardPort) => void) {
+      const { serial, port: first, line } = rig();
+      const second = new FakeBoardPort();
+      serial.granted.push(second);
+      line.watch(true);
+      void line.connect({ otherBoard: true });
+      await pass(1000);
+      prepare(second);
+      serial.choice = second;
+      void line.connect({ otherBoard: true });
+      await pass(300);
+      serial.choice = null;
+      return { serial, first, second, line };
+    }
+    const busy = () => new DOMException('Failed to open serial port.', 'NetworkError');
+
+    it('that another program uses: when it is pulled, Try again asks and does not take the first one', async () => {
+      const { serial, first, second, line } = await change((board) => board.openErrors.push(busy()));
+      expect(line.state).toBe('failed');
+      second.connected = false;
+      void line.connect();
+      await pass(1000);
+      expect([line.state, first.opens.length, serial.choosers]).toEqual(['failed', 1, 3]);
+    });
+
+    it('that another program uses: plugged in again it connects by itself', async () => {
+      const { serial, first, second, line } = await change((board) => board.openErrors.push(busy()));
+      const again = serial.plugIn(second);
+      await pass(2000);
+      expect([line.state, again.open_, first.opens.length, serial.choosers]).toEqual(['connected', true, 1, 2]);
+    });
+
+    it('that is pulled while it connects: the page waits for it', async () => {
+      let opened!: () => void;
+      const { first, second, line } = await change((board) => (board.openGate = new Promise((resolve) => (opened = resolve))));
+      expect(line.state).toBe('connecting');
+      second.connected = false;
+      opened();
+      await pass(3000);
+      expect([line.state, first.opens.length]).toEqual(['unplugged', 1]);
+    });
   });
 
   it('a connection that keeps breaking stops with a message instead of trying forever', async () => {
