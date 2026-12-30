@@ -2,17 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { Board } from '../src/runtime/board';
 import { VirtualClock } from '../src/runtime/clock';
 import { createCoreApi } from '../src/runtime/core';
-import type { BoardEvent, ConsoleMessage, RuntimeContext } from '../src/types';
+import { UltrasonicPeripheral } from '../src/peripherals/ultrasonic';
+import { Z1, type BoardEvent, type ConsoleMessage, type RuntimeContext } from '../src/types';
 
 type Api = Record<string, (...args: unknown[]) => unknown>;
 
-/** A clock that wakes the sketch too late, as a busy page does; never from a sleep of nothing. */
+/** A clock that wakes the sketch too late, as a busy page does; a wait under a millisecond is exact, as in RealClock. */
 class LateClock extends VirtualClock {
   late = 0;
   /** Called when the time is up, before the sketch goes on: an interrupt can come in between. */
   beforeWaking = (): void => {};
   override async sleep(ms: number, signal?: AbortSignal): Promise<void> {
-    await super.sleep(ms > 0 ? ms + this.late : 0, signal);
+    await super.sleep(ms >= 1 ? ms + this.late : ms, signal);
     this.beforeWaking();
   }
 }
@@ -98,17 +99,46 @@ describe('core API', () => {
     expect(api.micros!()).toBe(251500);
   });
 
-  it('a loop of short delays keeps its speed on a page that wakes it late', async () => {
-    for (const [ms, late] of [[15, 9], [15, 40], [1, 4], [50, 16]] as const) {
+  it('a loop that waits the same short time again and again keeps its speed on a page that wakes it late', async () => {
+    for (const [ms, late] of [[15, 9], [15, 40], [1, 4], [30, 16]] as const) {
       const { api, clock } = make(new LateClock());
       clock.late = late;
       for (let i = 0; i < 200; i++) await api.delay!(ms);
       expect(clock.now(), `200 x delay(${ms}), ${late} ms late`).toBeGreaterThanOrEqual(200 * ms);
-      expect(clock.now(), `200 x delay(${ms}), ${late} ms late`).toBeLessThanOrEqual(200 * ms + late);
+      expect(clock.now(), `200 x delay(${ms}), ${late} ms late`).toBeLessThanOrEqual(200 * ms + late + 1);
     }
   });
 
-  it('millis() and micros() do not tell that the page woke the sketch late from a short delay', async () => {
+  it('every other delay has its full length: a pulse, a beep, a debounce', async () => {
+    const { api, clock } = make(new LateClock());
+    clock.late = 16;
+    for (const ms of [10, 2, 20, 50, 50, 30, 100, 31, 31, 1]) {
+      const [start, millis] = [clock.now(), api.millis!() as number];
+      await api.delay!(ms);
+      expect(clock.now() - start, `delay(${ms})`).toBe(ms + 16);
+      expect((api.millis!() as number) - millis, `delay(${ms})`).toBeGreaterThanOrEqual(ms);
+    }
+  });
+
+  it('the ultrasonic sensor sees a trigger pulse made with delay(), however late the page wakes the sketch', async () => {
+    for (const pulse of [1, 10]) {
+      for (const late of [0, 4, 16, 45]) {
+        const { api, board, clock } = make(new LateClock());
+        board.addPeripheral(new UltrasonicPeripheral(Z1.US_TRIG, Z1.US_ECHO));
+        api.pinMode!(Z1.US_TRIG, 1);
+        clock.late = late;
+        for (let i = 0; i < 20; i++) {
+          await api.delay!(pulse); // as long as the pulse: a step like it, so the pulse is cut
+          api.digitalWrite!(Z1.US_TRIG, 1);
+          await api.delay!(pulse);
+          api.digitalWrite!(Z1.US_TRIG, 0);
+          expect(await api.pulseIn!(Z1.US_ECHO, 1, 30_000), `delay(${pulse}), ${late} ms late`).toBe(50 * 58);
+        }
+      }
+    }
+  });
+
+  it('millis() and micros() do not tell that the page woke the sketch late from a step of a loop', async () => {
     for (const late of [0, 0.3, 4, 16, 45]) {
       const { api, clock } = make(new LateClock());
       const [millis, micros] = [(): number => api.millis!() as number, (): number => api.micros!() as number];
