@@ -1211,7 +1211,7 @@ describe('Share ▾ and the board in Python mode (§7.11, §7.12)', () => {
     expect(payload.code).toBe(translation.sketch);
     expect(payload.kind).toBe('python');
     expect(payload.note).toBe('This uploads the Arduino sketch made from your Python program (the code in the Code tab). The board runs this sketch: it cannot run Python itself.');
-    expect(payload.successNote).toBe('Done — the program is running on the board. Its print() output: open the Arduino IDE Serial Monitor at 9600 baud.');
+    expect(payload.successNote).toBe('Done — the program is running on the board. Its print() output is in the Serial Monitor (Real board).');
     expect(payload.source).toBe('python');
     const sketchLine = translation.map.sketchToPython.findIndex((line) => line > 0) + 1;
     expect(payload.mapLine!(sketchLine)).toBe(translation.map.pythonLineOf(sketchLine));
@@ -1221,6 +1221,6 @@ describe('Share ▾ and the board in Python mode (§7.11, §7.12)', () => {
     expect(options.getSketch()).toEqual({ error: PYTHON_FIX_FIRST });
     await switchTo(root, 'code');
     const code = options.getSketch();
-    expect(code).toEqual({ code: EXAMPLES[0].source, kind: 'code', note: undefined, successNote: undefined, mapLine: undefined, source: undefined, sketchError: undefined });
+    expect(code).toEqual({ code: EXAMPLES[0].source, kind: 'code', note: undefined, successNote: undefined, mapLine: undefined, source: undefined, sketchError: undefined, prints: true });
   });
 });

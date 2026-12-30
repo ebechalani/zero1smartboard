@@ -58,6 +58,14 @@ describe('header menu', () => {
     expect(menu.isOpen()).toBe(false);
   });
 
+  it('draws the icon by name when it has one; the character stays for a page without styles', () => {
+    const { trigger } = createMenu(mount(), { icon: '⚙', iconName: 'settings', label: 'Settings', ariaLabel: 'Open the settings menu', listLabel: 'Settings' });
+    const [icon, caret] = trigger.querySelectorAll<HTMLElement>('.z1-icon');
+    expect([icon.dataset.icon, icon.textContent, icon.getAttribute('aria-hidden')]).toEqual(['settings', '⚙', 'true']);
+    expect([caret.dataset.icon, caret.textContent, caret.getAttribute('aria-hidden')]).toEqual(['caret', '▾', 'true']);
+    expect(setup().menu.trigger.querySelectorAll('.z1-icon')).toHaveLength(1); // no name: the character itself, and the caret
+  });
+
   it('is compact and lays out titled groups when asked', () => {
     const { list, container } = setup([{ title: 'Outputs', items: [{ label: 'Blink', onSelect: () => {} }] }, { title: 'Inputs', items: [{ label: 'Button', onSelect: () => {} }] }], true);
     expect(list.classList.contains('z1-menu-compact')).toBe(true);

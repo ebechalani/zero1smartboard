@@ -12,10 +12,21 @@
   display: flex;
   flex-direction: column;
 }
+.z1t-root a:not(.z1-btn, .z1t-brand) {
+  color: var(--accent-soft);
+}
 html,
 body {
   height: auto;
   min-height: 100%;
+}
+/* The light belongs to the window, also when the page is shorter or longer than it. */
+html {
+  background: var(--page-light) fixed;
+  background-color: var(--bg);
+}
+body {
+  background: none;
 }
 
 .z1t-sr-only {
@@ -53,9 +64,11 @@ body {
   align-items: center;
   gap: 8px 14px;
   padding: 8px 16px;
+  position: relative;
+  z-index: 1;
   border-bottom: 1px solid var(--border);
-  background: var(--panel);
-  box-shadow: var(--shadow-sm);
+  background: linear-gradient(180deg, #ffffff, #fbfaff);
+  box-shadow: 0 1px 2px rgba(46, 26, 92, 0.05), 0 6px 18px rgba(62, 32, 130, 0.08);
 }
 .z1t-brand {
   font-size: 17px;
@@ -81,9 +94,9 @@ body {
   gap: 10px;
   padding: 16px 18px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--panel);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-card);
 }
 .z1t-card h3 {
   margin: 0;
@@ -157,8 +170,9 @@ body {
   color: #a51d24;
 }
 .z1t-danger:hover:not(:disabled) {
-  background: #fdeced;
-  border-color: var(--error);
+  --face: linear-gradient(180deg, #ffffff, #fce3e5);
+  --rim: #d9626b;
+  --lip: #d9626b;
 }
 .z1t-badge {
   display: inline-block;
@@ -220,17 +234,21 @@ body {
   gap: 6px;
   padding: 14px 16px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--panel);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-card);
   color: var(--text);
   font: inherit;
   text-align: left;
   cursor: pointer;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
 }
 .z1t-class-card:hover {
   border-color: var(--accent);
-  background: var(--accent-tint);
+  box-shadow: 0 2px 4px rgba(46, 26, 92, 0.08), 0 14px 30px rgba(62, 32, 130, 0.18);
+  transform: translateY(-3px);
 }
 .z1t-class-card-name {
   font-size: 16px;
@@ -295,9 +313,9 @@ body {
   gap: 10px;
   padding: 14px 18px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--panel);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-card);
 }
 .z1t-class-title h2 {
   font-size: 20px;
@@ -333,8 +351,8 @@ body {
   gap: 6px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg);
+  border-radius: 12px;
+  background: var(--well);
 }
 .z1t-join-text {
   font-size: 13px;
@@ -347,35 +365,39 @@ body {
   cursor: pointer;
 }
 .z1t-switch input {
-  appearance: none;
-  width: 36px;
-  height: 20px;
   margin: 0;
-  border-radius: 999px;
-  border: 1px solid var(--border-strong);
-  background: var(--panel);
-  position: relative;
   cursor: pointer;
-  transition: background 0.15s;
 }
-.z1t-switch input::after {
-  content: '';
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--border-strong);
-  transition: transform 0.15s, background 0.15s;
-}
-.z1t-switch input:checked {
-  background: var(--accent);
-  border-color: var(--accent);
-}
-.z1t-switch input:checked::after {
-  background: #fff;
-  transform: translateX(16px);
+/* Drawn here, except in a Windows contrast theme, which takes the colours away: there it is the browser's own. */
+@media (forced-colors: none) {
+  .z1t-switch input {
+    appearance: none;
+    width: 36px;
+    height: 20px;
+    border-radius: 999px;
+    background: #978eae;
+    box-shadow: inset 0 1px 3px rgba(20, 8, 50, 0.5);
+    position: relative;
+    transition: background 0.15s;
+  }
+  .z1t-switch input::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 28%, #ffffff 0 30%, #dcd4ef 100%);
+    box-shadow: 0 1px 3px rgba(20, 8, 50, 0.5);
+    transition: transform 0.15s;
+  }
+  .z1t-switch input:checked {
+    background: var(--accent);
+  }
+  .z1t-switch input:checked::after {
+    transform: translateX(16px);
+  }
 }
 
 /* Tabs */
@@ -469,8 +491,9 @@ body {
 .z1t-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--border);
-  border-radius: 10px;
+  border-radius: 12px;
   background: var(--panel);
+  box-shadow: var(--shadow-card);
 }
 .z1t-table-wrap .z1-table th {
   top: 0;
@@ -495,6 +518,12 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .z1t-rows tr.is-fresh {
     animation: none;
+  }
+  .z1t-class-card {
+    transition: none;
+  }
+  .z1t-class-card:hover {
+    transform: none;
   }
 }
 .z1t-status-new {
@@ -613,9 +642,9 @@ body {
   gap: 10px;
   padding: 12px 14px;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--radius-card);
   background: var(--panel);
-  box-shadow: var(--shadow-sm);
+  box-shadow: var(--shadow-card);
 }
 .z1t-detail-head {
   display: flex;
@@ -638,8 +667,8 @@ body {
   gap: 6px;
   padding: 10px 12px;
   border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--bg);
+  border-radius: 12px;
+  background: var(--well);
 }
 .z1t-version.is-focused {
   border-color: var(--accent);

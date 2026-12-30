@@ -2441,7 +2441,7 @@ Both take `exportWork()` (fresh translation). With errors: the same toast; nothi
   and `source?: 'python'`. Compile errors in Python mode: console lines on `mapLine(d.line)` with
   source `'python'`, and the C++ hints replaced by the X-sketch-error text (except "sketch too
   big", shown as is). Success in Python mode: "Done — the program is running on the board. Its
-  print() output: open the Arduino IDE Serial Monitor at 9600 baud."
+  print() output is in the Serial Monitor (Real board)."
 - Upload to board is live since 2026-10-02 (§0.1).
 
 ### 7.13 Review mode (teacher replay)
@@ -2592,17 +2592,17 @@ Serial lines, timings, pins). Every example translates with **no warning**. Impo
 | id | Title | Python content |
 |---|---|---|
 | 01_blink_red | Blink the red LED | `Pin.on/off`, `time.sleep`, `print` (T1) |
-| 02_traffic_lights | Traffic lights | `def set_lights(red, green)` with `pin.value(x)`, `LED_BUILTIN`, `for _ in range(3)` |
-| 03_buzzer_melody | Buzzer melody | note constants, two lists, `Buzzer().tone/no_tone`, `for i in range(len(MELODY))`, `sleep_ms` |
+| 02_traffic_lights | Traffic lights | three `Pin`s with `on/off`, `LED_BUILTIN`, `for _ in range(3)` |
+| 03_buzzer_melody | Buzzer melody | note constants `DO`, `RE`, `MI` …, `Buzzer().tone(note, ms)` then `sleep_ms`, four `for _ in range(2)` |
 | 06_servo_sweep | Servo sweep | `Servo().angle(a)`, `range(0, 181)`, `range(180, -1, -1)` |
 | 07_dc_motor | DC motor on / off | `Pin(MOTOR, Pin.OUT).on/off` |
-| 11_button_toggle | Button toggle (debounce) | `ticks_ms`, `ticks_diff`, a conditional expression in an f-string |
+| 11_button_toggle | Button toggle (debounce) | a press, `while button.value() == 1` (the release), `sleep_ms(50)`, `led_on` / `press_count` |
 | 12_potentiometer_serial | Potentiometer to Serial | `ADC(POT_LDR).read()`, `value * 5.0 / 1023`, `map_range`, `f"{voltage:.2f}"` |
-| 16_serial_echo | Serial echo and commands | `input().strip().lower()`, `if/elif/else`, form V (`int()` of a command) |
-| 20_lcd_hello | LCD hello | `LCD()`, `move_to`, `putstr`, `ticks_diff`, `str(time.ticks_ms() // 1000)` |
-| 21_lcd_custom_char | LCD custom characters | `custom_char` with `0b…` lists, `putchar(chr(0))`, `chr(223)`, DHT with form S |
-| 31_greenhouse | Smart greenhouse | DHT22 (form S) + LCD + fan on `Pin(MOTOR, Pin.OUT)` + LED alarm, `global` in `check_climate()` |
-| 32_reaction_game | Reaction game | `SevenSegment().show/segments`, `random.seed(time.ticks_ms())`, `random.randint(1000, 2999)`, `wait_for_press(pin)`, `continue` |
+| 16_serial_echo | Serial echo and commands | `input()`, `strip()`, `if/elif/else` |
+| 20_lcd_hello | LCD hello | `LCD()`, `move_to`, `putstr`, a counter in `f"Time: {seconds} s"` |
+| 21_lcd_custom_char | LCD custom characters | `custom_char` with `0b…` lists, `putchar(chr(1))`, `chr(223)`, DHT with form S |
+| 31_greenhouse | Smart greenhouse | DHT22 (form S) + LCD + fan on `Pin(MOTOR, Pin.OUT)` + LED alarm, `if/elif/else` |
+| 32_reaction_game | Reaction game | `SevenSegment().show/clear`, `random.seed(time.ticks_ms())`, `random.randint(1000, 3000)`, `while … : pass`, `ticks_diff` |
 | 34_i2c_scanner | I2C scanner | `I2C(0)`, `for address in i2c.scan():`, `f"0x{address:02X}"` |
 | 40_led_blink_red | Blink the red LED | `sleep(0.5)` |
 | 41_led_red_green | Blink red and green alternately | two `Pin`s |
@@ -2610,7 +2610,7 @@ Serial lines, timings, pins). Every example translates with **no warning**. Impo
 | 43_buzzer_short_beeps | Short beeps forever | `Pin(BUZZER, Pin.OUT).on/off` |
 | 44_buzzer_led_10_times | Beep 10 times with the red LED | top-level loop, ends |
 | 45_buttons_leds | Buttons light the LEDs | two buttons |
-| 46_buttons_beeps | Buttons: short beep and long beep | `def beep(ms=100)`, `def wait_for_release(button)` |
+| 46_buttons_beeps | Buttons: short beep and long beep | on, `sleep_ms`, off; wait-for-release loop |
 | 47_rgb_red_green_blue | RGB LED: red, green, blue | `NeoPixel(Pin(RGB_PIN), 1)`, colour constants `RED = (255, 0, 0)` |
 | 48_rgb_buttons | Buttons colour the RGB LED | `if/elif/else` with colours |
 | 49_ldr_serial | Show the light level on the Serial Monitor | `ADC.read()` |
@@ -2618,18 +2618,22 @@ Serial lines, timings, pins). Every example translates with **no warning**. Impo
 | 51_seg_buttons_count | Count up and down with the buttons | `SevenSegment().show(n)`, `range(1, 5)`, `range(7, 0, -1)` |
 | 52_ultrasonic_serial | Show the distance on the Serial Monitor | `HCSR04()`, form S (`except OSError: print("No echo")`), `f"{d:.1f}"` |
 | 53_ultrasonic_red_green | Distance alarm: red LED near, green LED far | form S |
-| 54_ultrasonic_beep_rate | Parking beeper: faster beeps when closer | `min(max(int(d * 10), 50), 1000)` for Arduino's `constrain` |
+| 54_ultrasonic_beep_rate | Parking beeper: faster beeps when closer | `int(d * 10)` and two `if` for Arduino's `constrain` |
 | 55_servo_buttons | Buttons move the servo (0° and 90°) | wait-for-release loop |
 | 56_servo_ultrasonic_10_times | Servo reacts to the ultrasonic sensor, 10 times | top-level `for round in range(1, 11)`, ends with `Done` |
 | 57_dht_serial | Show temperature and humidity on the Serial Monitor | form S (T5) |
-| 58_dht_servo_slow | Servo turns slowly when it is hot (above 28 °C) | `def turn_slowly()`, form S with `continue` |
+| 58_dht_servo_slow | Servo turns slowly when it is hot (above 28 °C) | `for angle in range(0, 181)`, form S with `else` |
 | 59_motor_buttons | Buttons run the motor | `Pin(MOTOR, Pin.OUT)`, `f"Short run {n}"`, two loops |
 
 `16_serial_echo` has its own behaviour test (its Serial output also contains the echoed input);
 the no-echo / sensor-unplugged branches of 52–58 get their own Python tests (the Arduino twins
-print a value there instead). *16 uses form V for a command that is a whole number: typing `3`
-blinks the red LED 3 times and prints "Blinked 3 times" (the `.ino` twin answers "Unknown
-command" there); every other command behaves like the twin.*
+print a value there instead).
+
+*Rewritten 2026-12-30, with their `.ino` twins: no example defines a function any more (no `def`),
+the steps are written one after the other in the `while True:` loop, and `time.sleep()` does the
+waiting (a test checks that no `.ino` example has a function besides `setup()` and `loop()` and
+that no Python example has a `def`). 16 no longer blinks the LED for a whole number (form V,
+`try:` / `except ValueError:`, is example T6 in §4.10, tested in `tests/python-flow.test.ts`).*
 
 *Built 2026-09-30 (all 33; each passes its twin's assertions). Choices in the part-by-part
 examples: 40 writes `time.sleep(WAIT_TIME)` with `WAIT_TIME = 0.5` (§3's `import time`
@@ -2637,7 +2641,7 @@ convention and the twin's constant) for the table's `sleep(0.5)`; 42 counts with
 "Blink 1" … "Blink 10" like its twin); 47/48 use the colours `(80, 0, 0)`, `(0, 80, 0)`,
 `(0, 0, 80)` — the twins call `setBrightness(80)`, which `neopixel` does not have, so the same
 light (and the same test values) needs 80 in the tuple; 56 names its loop variable
-`round_number`, not `round`, so the example does not shadow the built-in `round()` (the
+`n`, not `round`, so the example does not shadow the built-in `round()` (the
 translator gives no W-shadow for a `for` target, a gap). The `except OSError:` branches:
 52 and 54 print "No echo (is the sensor plugged in?)" (54 does not beep); 53 also switches both
 LEDs off; 56 prints "Round N: no echo -> servo 0" and keeps the servo at 0; 57 and 58 print
@@ -2909,7 +2913,8 @@ Deploy, in this order:
    firestore:rules`** (a checklist item in the PR). Backward compatible.
 4. A and B merged → Pages deploys automatically.
 5. Hardware check (teacher, 10 minutes, one board): upload the Python versions of 01, 03, 12, 21
-   and 57 and compare with docs/UPLOAD.md §4's expectations and the Arduino IDE Serial Monitor.
+   and 57 and compare with docs/UPLOAD.md §4's expectations and the Serial Monitor (*Real board*,
+   docs/UPLOAD.md §7).
 
 ---
 

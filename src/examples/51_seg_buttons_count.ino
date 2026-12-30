@@ -40,20 +40,6 @@ const byte DIGITS[10] = {
   0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F
 };
 
-// Sends one pattern of 8 bits to the display
-void showPattern(byte pattern) {
-  digitalWrite(LATCH_PIN, LOW);
-  shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, pattern);
-  digitalWrite(LATCH_PIN, HIGH);
-}
-
-// Shows one digit (0..9) for a second and prints it
-void showDigit(int n) {
-  showPattern(DIGITS[n]);
-  Serial.println(n);
-  delay(1000);
-}
-
 void setup() {
   pinMode(BUTTON_A, INPUT);
   pinMode(BUTTON_B, INPUT);
@@ -61,21 +47,32 @@ void setup() {
   pinMode(LATCH_PIN, OUTPUT);
   pinMode(CLOCK_PIN, OUTPUT);
   Serial.begin(9600);
-  showPattern(0);   // blank display
 }
 
 void loop() {
+  // While we wait for a button the display is blank: all 8 bits are 0
+  digitalWrite(LATCH_PIN, LOW);
+  shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, 0);
+  digitalWrite(LATCH_PIN, HIGH);
+
   if (digitalRead(BUTTON_A) == HIGH) {
-    for (int n = 1; n <= 4; n++) {      // 1, 2, 3, 4
-      showDigit(n);
+    for (int n = 1; n <= 4; n++) {        // count up: 1, 2, 3, 4
+      digitalWrite(LATCH_PIN, LOW);
+      shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, DIGITS[n]);
+      digitalWrite(LATCH_PIN, HIGH);
+      Serial.println(n);
+      delay(1000);
     }
-    showPattern(0);                     // blank again
   }
 
   if (digitalRead(BUTTON_B) == HIGH) {
-    for (int n = 7; n >= 1; n--) {      // 7, 6, 5, 4, 3, 2, 1
-      showDigit(n);
+    for (int n = 7; n >= 1; n--) {        // count down: 7, 6, 5, 4, 3, 2, 1
+      digitalWrite(LATCH_PIN, LOW);
+      shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, DIGITS[n]);
+      digitalWrite(LATCH_PIN, HIGH);
+      Serial.println(n);
+      delay(1000);
     }
-    showPattern(0);                     // blank again
   }
+  delay(10);   // a short rest: 100 checks per second is plenty
 }

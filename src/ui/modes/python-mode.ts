@@ -120,7 +120,7 @@ export class PythonMode implements ModeController {
     errorPrefix: 'Python translation error (a bug in the simulator, please tell your teacher): ',
     ideNote: 'This is the Arduino sketch made from your Python program (the code in the Code tab). The board runs this sketch: it cannot run Python itself.',
     uploadNote: 'This uploads the Arduino sketch made from your Python program (the code in the Code tab). The board runs this sketch: it cannot run Python itself.',
-    uploadDone: 'Done — the program is running on the board. Its print() output: open the Arduino IDE Serial Monitor at 9600 baud.',
+    uploadDone: 'Done — the program is running on the board. Its print() output is in the Serial Monitor (Real board).',
   };
   readonly lineSource = 'python';
   readonly words = {

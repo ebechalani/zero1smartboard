@@ -352,6 +352,26 @@ describe('inputs panel', () => {
     expect(muted).toEqual([true]);
   });
 
+  it('colours each slider up to its thumb and gives it the icon of its sensor', () => {
+    const fake = fakeBoard();
+    const controls = createControls(mount(), fake as unknown as Zero1Board, { initialMuted: false, onMuteChange: () => {} });
+    const slider = (id: string) => document.querySelector<HTMLInputElement>(`#z1-input-${id}`)!;
+    const at = (id: string) => Number(slider(id).style.getPropertyValue('--at'));
+    expect(at('pot')).toBeCloseTo(512 / 1023, 2);
+    expect(at('temperature')).toBeCloseTo((24 + 40) / 120, 2); // from -40 to 80 °C
+    slider('humidity').value = '100';
+    slider('humidity').dispatchEvent(new Event('input'));
+    expect(at('humidity')).toBe(1);
+    fake.potLdr.setPot(0); // the knob on the board
+    controls.refresh();
+    expect(at('pot')).toBe(0);
+    for (const row of document.querySelectorAll<HTMLElement>('.z1-control')) {
+      expect(row.querySelector<HTMLElement>('.z1-control-icon .z1-icon')!.dataset.icon).toBe(row.dataset.control);
+      expect(row.querySelector('.z1-control-icon')!.getAttribute('aria-hidden')).toBe('true');
+      expect(row.title).toBe(row.querySelector('.z1-control-hint')?.textContent ?? ''); // where the line is hidden, the tooltip has it
+    }
+  });
+
   it('flips the POT/LDR switch from the badge and greys out the unused slider', () => {
     const fake = fakeBoard();
     createControls(mount(), fake as unknown as Zero1Board, { initialMuted: false, onMuteChange: () => {} });

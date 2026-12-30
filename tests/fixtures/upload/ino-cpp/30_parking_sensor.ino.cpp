@@ -6,9 +6,9 @@
   WHAT IT TEACHES
     - Combining a sensor and two outputs into a real product: the reversing
       radar of a car.
-    - Zones with if / else if / else: far, near, very near.
-    - map() turns a distance into a beep interval: the closer, the faster.
-    - Non-blocking beeps with millis() and tone(pin, freq, duration).
+    - Measure, then decide with if / else if / else: far, near, very near.
+    - map() turns a distance into a pause: the closer, the faster the beeps.
+    - tone(pin, frequency, time) makes a short beep that stops by itself.
 
   PARTS AND PINS
     - Ultrasonic TRIG .... D3  (external "ULTRASONIC" header; plug it in)
@@ -23,12 +23,12 @@
       1000 ms at 100 cm, every 380 ms at 50 cm, every 150 ms at 30 cm.
     - Less than 30 cm: RGB red and a continuous 2000 Hz tone: STOP!
     - No echo (sensor unplugged): RGB dim blue, silent.
-    - Every 500 ms Serial prints the distance and the zone, for example
+    - Serial prints every measurement and the zone, for example
       "Distance: 49.7 cm -> beep every 380 ms".
 
   TRY THIS
-    - Change FAR_CM and NEAR_CM.
-    - Show the distance in tens of centimetres on the 7-segment display.
+    - Change the two limits, 100 cm and 30 cm.
+    - Light the red LED (A1) too when the obstacle is very near.
 */
 
 #include <Adafruit_NeoPixel.h>
@@ -38,41 +38,13 @@ const int ECHO_PIN = 2;
 const int BUZZER_PIN = 8;
 const int RGB_PIN = 9;
 
-const int FAR_CM = 100;    // farther than this: all clear
-const int NEAR_CM = 30;    // closer than this: stop!
-const int BEEP_FREQ = 2000;
-
 Adafruit_NeoPixel pixels(1, RGB_PIN, NEO_GRB + NEO_KHZ800);
 
-unsigned long lastBeep = 0;    // when the last beep started
-unsigned long lastPrint = 0;   // when we last wrote to Serial
-
-// Measures the distance once and returns it in centimetres (0 = no echo)
-#line 49 "30_parking_sensor.ino"
-float readDistanceCm();
-#line 60 "30_parking_sensor.ino"
-void setColor(int r, int g, int b);
-#line 65 "30_parking_sensor.ino"
+#line 41 "30_parking_sensor.ino"
 void setup();
-#line 74 "30_parking_sensor.ino"
+#line 50 "30_parking_sensor.ino"
 void loop();
-#line 49 "30_parking_sensor.ino"
-float readDistanceCm() {
-  digitalWrite(TRIG_PIN, LOW);
-  delayMicroseconds(2);
-  digitalWrite(TRIG_PIN, HIGH);
-  delayMicroseconds(10);
-  digitalWrite(TRIG_PIN, LOW);
-  long duration = pulseIn(ECHO_PIN, HIGH, 30000);   // microseconds, 0 if nothing
-  return duration * 0.0343 / 2;
-}
-
-// Gives the RGB LED a colour (red, green, blue: 0..255 each)
-void setColor(int r, int g, int b) {
-  pixels.setPixelColor(0, pixels.Color(r, g, b));
-  pixels.show();
-}
-
+#line 41 "30_parking_sensor.ino"
 void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
@@ -83,42 +55,47 @@ void setup() {
 }
 
 void loop() {
-  float distance = readDistanceCm();
-  int interval = 0;   // ms between two beeps (0 = no beeps)
-  String zone = "";
+  // --- 1. Measure the distance (see 15_ultrasonic_distance) ---
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+  long duration = pulseIn(ECHO_PIN, HIGH, 30000);   // microseconds, 0 if no echo
+  float distance = duration * 0.0343 / 2;           // centimetres
 
-  if (distance <= 0) {
-    zone = "no echo";
-    setColor(0, 0, 60);          // dim blue: the sensor is not answering
+  Serial.print("Distance: ");
+  Serial.print(distance, 1);
+  Serial.print(" cm -> ");
+
+  // --- 2. Decide: choose the colour and the sound ---
+  if (duration == 0) {
+    Serial.println("no echo");
+    pixels.setPixelColor(0, pixels.Color(0, 0, 60));      // dim blue
+    pixels.show();
     noTone(BUZZER_PIN);
-  } else if (distance > FAR_CM) {
-    zone = "clear";
-    setColor(0, 255, 0);         // green
+    delay(500);
+  } else if (distance > 100) {
+    Serial.println("clear");
+    pixels.setPixelColor(0, pixels.Color(0, 255, 0));     // green
+    pixels.show();
     noTone(BUZZER_PIN);
-  } else if (distance > NEAR_CM) {
-    setColor(255, 120, 0);       // orange
-    // 100 cm -> a beep every 1000 ms ... 30 cm -> a beep every 150 ms
-    interval = map((int)distance, NEAR_CM, FAR_CM, 150, 1000);
-    zone = "beep every " + String(interval) + " ms";
-    if (millis() - lastBeep >= interval) {
-      lastBeep = millis();
-      tone(BUZZER_PIN, BEEP_FREQ, 60);   // a 60 ms beep; it stops by itself
-    }
+    delay(500);
+  } else if (distance > 30) {
+    int pause = map(distance, 30, 100, 150, 1000);        // 30 cm -> 150 ms ... 100 cm -> 1000 ms
+    Serial.print("beep every ");
+    Serial.print(pause);
+    Serial.println(" ms");
+    pixels.setPixelColor(0, pixels.Color(255, 120, 0));   // orange
+    pixels.show();
+    tone(BUZZER_PIN, 2000, 60);                           // a 60 ms beep
+    delay(pause);
   } else {
-    zone = "STOP";
-    setColor(255, 0, 0);         // red
-    tone(BUZZER_PIN, BEEP_FREQ); // continuous sound
+    Serial.println("STOP");
+    pixels.setPixelColor(0, pixels.Color(255, 0, 0));     // red
+    pixels.show();
+    tone(BUZZER_PIN, 2000);                               // it sounds until noTone()
+    delay(200);
   }
-
-  // Report to Serial twice per second only, so that it stays readable
-  if (millis() - lastPrint >= 500) {
-    lastPrint = millis();
-    Serial.print("Distance: ");
-    Serial.print(distance, 1);
-    Serial.print(" cm -> ");
-    Serial.println(zone);
-  }
-
-  delay(50);   // the HC-SR04 needs a little rest between two measurements
 }
 

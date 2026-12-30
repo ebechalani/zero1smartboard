@@ -28,7 +28,7 @@
 
   TRY THIS
     - Count down instead of up.
-    - Light the decimal point too: shiftOut(..., DIGITS[n] | 0x80).
+    - Light the decimal point too: use DIGITS[i] + 0x80 in shiftOut().
 */
 
 const int DATA_PIN = 12;
@@ -49,13 +49,6 @@ const byte DIGITS[10] = {
   0x6F   // 9
 };
 
-// Shows one digit (0..9) on the display
-void showDigit(int n) {
-  digitalWrite(LATCH_PIN, LOW);                          // freeze the outputs
-  shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, DIGITS[n]);    // send the 8 bits, bit 7 first
-  digitalWrite(LATCH_PIN, HIGH);                         // show the new pattern
-}
-
 void setup() {
   pinMode(DATA_PIN, OUTPUT);
   pinMode(LATCH_PIN, OUTPUT);
@@ -65,7 +58,10 @@ void setup() {
 
 void loop() {
   for (int i = 0; i <= 9; i++) {
-    showDigit(i);
+    digitalWrite(LATCH_PIN, LOW);                          // freeze the display
+    shiftOut(DATA_PIN, CLOCK_PIN, MSBFIRST, DIGITS[i]);    // send the 8 bits of this digit
+    digitalWrite(LATCH_PIN, HIGH);                         // show them all at once
+
     Serial.println(i);
     delay(1000);
   }

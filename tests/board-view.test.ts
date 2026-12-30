@@ -26,7 +26,7 @@ import type {
 import { PIN_COUNT } from '../src/types';
 import type { Zero1Board } from '../src/zero1';
 import { createBoardView, type BoardView } from '../src/ui/board-view';
-import { BOARD_GEOMETRY, BOARD_IDS, BOARD_SVG, LCD_GEOMETRY, lcdCellId, lcdGlyphId } from '../src/ui/board-svg';
+import { BOARD_GEOMETRY, BOARD_IDS, BOARD_MARKUP, LCD_GEOMETRY, lcdCellId, lcdGlyphId } from '../src/ui/board-svg';
 
 // ---------------------------------------------------------------------------
 // Fake board
@@ -196,13 +196,13 @@ describe('board drawing', () => {
   it('has every dynamic id exactly once and a tooltip with the pin name on each module', () => {
     const ids = Object.values(BOARD_IDS).flat();
     for (const id of ids) {
-      const matches = BOARD_SVG.split(`id="${id}"`).length - 1;
+      const matches = BOARD_MARKUP.split(`id="${id}"`).length - 1;
       expect(matches, id).toBe(1);
     }
     for (let r = 0; r < LCD_GEOMETRY.rows; r++) {
       for (let c = 0; c < LCD_GEOMETRY.cols; c++) {
-        expect(BOARD_SVG).toContain(`id="${lcdCellId(r, c)}"`);
-        expect(BOARD_SVG).toContain(`id="${lcdGlyphId(r, c)}"`);
+        expect(BOARD_MARKUP).toContain(`id="${lcdCellId(r, c)}"`);
+        expect(BOARD_MARKUP).toContain(`id="${lcdGlyphId(r, c)}"`);
       }
     }
     for (const tip of [
@@ -223,10 +223,37 @@ describe('board drawing', () => {
       'ULTRASONIC header — TRIG D3, ECHO D2',
       'DHT22 header — D5',
     ]) {
-      expect(BOARD_SVG, tip).toContain(tip);
+      expect(BOARD_MARKUP, tip).toContain(tip);
     }
-    expect(BOARD_SVG.startsWith('<svg')).toBe(true);
-    expect(BOARD_SVG).toContain('viewBox="0 0 1000 500"');
+    expect(BOARD_MARKUP).toContain('viewBox="0 0 1000 500"');
+  });
+
+  it('refers only to controls and parts that exist from the sheets above the PCB', () => {
+    const { root } = mountTracked();
+    const names = (attribute: string): string[] => [...new Set([...root.querySelectorAll(`[${attribute}]`)].map((el) => el.getAttribute(attribute)!))].sort();
+    // what takes the mouse above the PCB: every control but the right-edge plugs' own module is there once more
+    const above = names('data-for');
+    expect(above).toEqual([...root.querySelectorAll('.z1-click')].map((el) => el.id).sort());
+    for (const id of [...above, ...names('data-with')]) expect(document.getElementById(id), id).not.toBeNull();
+    expect(names('data-plug')).toEqual(['dht', 'servo', 'ultrasonic']);
+    for (const hit of root.querySelectorAll('.z1-hit')) {
+      const control = document.getElementById(hit.getAttribute('data-for')!)!;
+      expect(hit.querySelector('title')!.textContent).toBe(control.querySelector('title')!.textContent);
+    }
+  });
+
+  it('gives a screen reader every part and value once: what stands above the PCB adds only the words on it', () => {
+    const { root } = mountTracked();
+    const sheets = [...root.querySelectorAll('svg.z1-level')];
+    expect(sheets.length).toBeGreaterThan(50);
+    for (const sheet of sheets) {
+      const words = sheet.querySelector('text') !== null;
+      expect([sheet.getAttribute('aria-hidden'), sheet.getAttribute('role')]).toEqual(words ? [null, 'none'] : ['true', null]);
+    }
+    expect([...root.querySelectorAll('.z1-hit')].every((hit) => hit.getAttribute('aria-hidden') === 'true')).toBe(true);
+    // Nothing one can reach with the keyboard is hidden, and neither is what the LCD shows.
+    expect(root.querySelectorAll('[aria-hidden="true"] [tabindex], [aria-hidden="true"][tabindex]')).toHaveLength(0);
+    expect(byId(BOARD_IDS.lcdCells).closest('[aria-hidden="true"]')).toBeNull();
   });
 
   it('mounts into the container and draws the initial state', () => {
@@ -370,7 +397,7 @@ describe('7 segment, buzzer, motor, servo, pot/LDR, sensors', () => {
     view.update();
     expect(byId(BOARD_IDS.potLdrKnob).getAttribute('x')).toBe(String(BOARD_GEOMETRY.potLdrKnobX.ldr));
     expect(byId(BOARD_IDS.potLdrLabelLdr).getAttribute('fill-opacity')).toBe('1');
-    expect(byId(BOARD_IDS.potLdrLabelPot).getAttribute('fill-opacity')).toBe('0.5');
+    expect(byId(BOARD_IDS.potLdrLabelPot).getAttribute('fill-opacity')).toBe('0.6');
     const bright = opacity(BOARD_IDS.ldrRing);
     board.potLdr.state.light = 0;
     view.update();
@@ -568,6 +595,23 @@ describe('push buttons', () => {
     expect(board.buttonB.press).not.toHaveBeenCalled();
   });
 
+  it('works the same from the button that stands above the PCB, whose cap goes down', () => {
+    const { board, view, root } = mountTracked();
+    const above = root.querySelector(`.z1-hit[data-for="${BOARD_IDS.buttonB}"]`)!;
+    const caps = [...root.querySelectorAll<HTMLElement>('.z1-cap')];
+    expect(caps).toHaveLength(2);
+    above.dispatchEvent(pointer('pointerdown'));
+    expect(board.buttonB.press).toHaveBeenCalledTimes(1);
+    board.buttonB.state.pressed = true;
+    view.update();
+    expect(caps.map((cap) => cap.classList.contains('is-down'))).toEqual([false, true]);
+    above.dispatchEvent(pointer('pointerup'));
+    expect(board.buttonB.release).toHaveBeenCalledTimes(1);
+    board.buttonB.state.pressed = false;
+    view.update();
+    expect(caps.some((cap) => cap.classList.contains('is-down'))).toBe(false);
+  });
+
   it('releases when the pointer leaves or is cancelled', () => {
     const { board } = mountTracked();
     const button2 = byId(BOARD_IDS.buttonB);
@@ -734,6 +778,26 @@ describe('switches and plug-in headers', () => {
     expect(board.dht.setConnected).toHaveBeenLastCalledWith(false);
     click(BOARD_IDS.dhtHeader);
     expect(board.dht.setConnected).toHaveBeenLastCalledWith(true);
+  });
+
+  it('takes an unplugged module off the board, from its body or from its outline on the PCB', () => {
+    const { board, view, root } = mountTracked();
+    const world = root.querySelector<HTMLElement>('.z1-world')!;
+    view.update();
+    expect([world.dataset.servo, world.dataset.ultrasonic, world.dataset.dht]).toEqual(['on', 'on', 'on']); // style.css hides [data-plug] while "off"
+    root.querySelector(`.z1-hit[data-for="${BOARD_IDS.dht}"]`)!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    expect(board.dht.setConnected).toHaveBeenCalledTimes(1);
+    view.update();
+    expect([world.dataset.servo, world.dataset.ultrasonic, world.dataset.dht]).toEqual(['on', 'on', 'off']);
+    byId(BOARD_IDS.dht).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    view.update();
+    expect(world.dataset.dht).toBe('on');
+    // the whole outline takes the click, not only its dashes: the PCB has the same invisible rectangle as the body above
+    for (const id of [BOARD_IDS.servo, BOARD_IDS.ultrasonic, BOARD_IDS.dht]) {
+      const [area, onPcb] = [root.querySelector(`.z1-hit[data-for="${id}"]`)!, byId(id)].map((el) => [...el.querySelectorAll('rect[fill-opacity="0"]')].map((r) => r.outerHTML));
+      expect(area, id).toHaveLength(1);
+      expect(onPcb, id).toEqual(area);
+    }
   });
 });
 

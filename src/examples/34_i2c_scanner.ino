@@ -35,21 +35,15 @@ void setup() {
 }
 
 void loop() {
-  int found = 0;
+  int found = 0;                          // how many devices answered
   Serial.println("Scanning...");
 
-  for (byte address = 1; address < 127; address++) {
-    // Try to talk to this address. endTransmission() returns 0 if a device answered.
-    Wire.beginTransmission(address);
-    byte error = Wire.endTransmission();
-
-    if (error == 0) {
+  for (int address = 1; address < 127; address++) {
+    Wire.beginTransmission(address);      // call this address ...
+    if (Wire.endTransmission() == 0) {    // ... 0 means: a device answered
       Serial.print("I2C device found at address 0x");
-      if (address < 16) {
-        Serial.print("0");   // keep two digits: 0x07, not 0x7
-      }
       Serial.println(address, HEX);
-      found++;
+      found = found + 1;
     }
   }
 

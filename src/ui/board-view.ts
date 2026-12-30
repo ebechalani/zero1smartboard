@@ -1,10 +1,11 @@
 /**
  * Interactive view of the ZERO1 Smart Board.
  *
- * `createBoardView()` injects the SVG drawing from `board-svg.ts` into a
- * container, caches every dynamic element by id, and on each `update()` reads
- * the board's pins and peripheral states and patches only the attributes
- * whose value changed (the app calls `update()` every animation frame).
+ * `createBoardView()` puts the drawing from `board-svg.ts` on its 3D stage
+ * (`board-scene.ts`) in a container, caches every dynamic element by id, and on
+ * each `update()` reads the board's pins and peripheral states and patches only
+ * the attributes whose value changed (the app calls `update()` every animation
+ * frame).
  *
  * Interactions: the two push buttons (pointer, or keys 1 / 2 when nothing is
  * being typed), the potentiometer knob (drag, wheel, arrow keys), the POT/LDR
@@ -19,7 +20,8 @@ import type {
   UltrasonicPeripheral,
 } from '../types';
 import type { Zero1Board } from '../zero1';
-import { BOARD_GEOMETRY, BOARD_IDS, BOARD_SVG, BOARD_VIEWBOX, LCD_GEOMETRY, lcdCellId, lcdGlyphId } from './board-svg';
+import { createBoardScene, type BoardScene, type BoardSceneOptions } from './board-scene';
+import { BOARD_GEOMETRY, BOARD_IDS, BOARD_MARKUP, BOARD_VIEWBOX, LCD_GEOMETRY, lcdCellId, lcdGlyphId } from './board-svg';
 
 /** The mounted board drawing. */
 export interface BoardView {
@@ -34,8 +36,8 @@ export interface BoardView {
 /**
  * Mount the board drawing into `container` and wire it to `board`.
  */
-export function createBoardView(container: HTMLElement, board: Zero1Board): BoardView {
-  return new BoardViewImpl(container, board);
+export function createBoardView(container: HTMLElement, board: Zero1Board, options?: BoardSceneOptions): BoardView {
+  return new BoardViewImpl(container, board, options);
 }
 
 // ---------------------------------------------------------------------------
@@ -202,7 +204,7 @@ interface PotDrag {
 }
 
 class BoardViewImpl implements BoardView {
-  private readonly svg: SVGSVGElement;
+  private readonly scene: BoardScene;
   private readonly patch = new DomPatcher();
   private readonly cleanups: (() => void)[] = [];
 
@@ -217,10 +219,10 @@ class BoardViewImpl implements BoardView {
   private readonly segments: Element[];
   private readonly buzzerWaves: Element;
   private readonly buzzerFreq: Element;
-  private readonly motorRotor: Element;
+  private readonly motorRotor: Element[];
   private readonly motorLabel: Element;
   private readonly servoModule: Element;
-  private readonly servoHorn: Element;
+  private readonly servoHorn: Element[];
   private readonly servoAngle: Element;
   private readonly servoStatus: Element;
   private readonly ultrasonicModule: Element;
@@ -235,22 +237,24 @@ class BoardViewImpl implements BoardView {
   private readonly pot: SVGElement;
   private readonly potKnob: Element;
   private readonly potLdrSwitch: Element;
-  private readonly potLdrKnob: Element;
+  private readonly potLdrKnob: Element[];
   private readonly potLdrLabelPot: Element;
   private readonly potLdrLabelLdr: Element;
   private readonly potLdrValue: Element;
   private readonly ldrRing: Element;
   private readonly buttonA: Element;
   private readonly buttonACap: Element;
+  private readonly buttonAPile: Element;
   private readonly buttonB: Element;
   private readonly buttonBCap: Element;
+  private readonly buttonBPile: Element;
   private readonly lcdGlass: Element;
   private readonly lcdCells: Element;
   private readonly lcdCursor: Element;
   private readonly lcdBlink: Element;
   private readonly lcdCellRefs: LcdCellRefs[][];
   private readonly backlightSwitch: Element;
-  private readonly backlightKnob: Element;
+  private readonly backlightKnob: Element[];
   /** Plug-in modules: the module cell and the right-edge header both show and toggle "plugged". */
   private readonly plugToggles: { cell: Element; header: Element }[];
 
@@ -263,11 +267,10 @@ class BoardViewImpl implements BoardView {
   constructor(
     private readonly container: HTMLElement,
     private readonly board: Zero1Board,
+    options?: BoardSceneOptions,
   ) {
-    container.innerHTML = BOARD_SVG;
-    const svg = container.querySelector<SVGSVGElement>(`#${BOARD_IDS.root}`);
-    if (!svg) throw new Error('board view: the board drawing could not be created');
-    this.svg = svg;
+    this.scene = createBoardScene(container, BOARD_MARKUP, options);
+    this.cleanups.push(() => this.scene.destroy());
 
     const ids = BOARD_IDS;
     this.ledOn = this.led(ids.ledOn, ids.ledOnGlow, INDICATOR_LED_OFF_OPACITY);
@@ -281,10 +284,10 @@ class BoardViewImpl implements BoardView {
     this.segments = ids.segments.map((id) => this.el(id));
     this.buzzerWaves = this.el(ids.buzzerWaves);
     this.buzzerFreq = this.el(ids.buzzerFreq);
-    this.motorRotor = this.el(ids.motorRotor);
+    this.motorRotor = this.stack(ids.motorRotor);
     this.motorLabel = this.el(ids.motorLabel);
     this.servoModule = this.el(ids.servoModule);
-    this.servoHorn = this.el(ids.servoHorn);
+    this.servoHorn = this.stack(ids.servoHorn);
     this.servoAngle = this.el(ids.servoAngle);
     this.servoStatus = this.el(ids.servoStatus);
     this.ultrasonicModule = this.el(ids.ultrasonicModule);
@@ -299,21 +302,23 @@ class BoardViewImpl implements BoardView {
     this.pot = this.el<SVGElement>(ids.pot);
     this.potKnob = this.el(ids.potKnob);
     this.potLdrSwitch = this.el(ids.potLdrSwitch);
-    this.potLdrKnob = this.el(ids.potLdrKnob);
+    this.potLdrKnob = this.stack(ids.potLdrKnob);
     this.potLdrLabelPot = this.el(ids.potLdrLabelPot);
     this.potLdrLabelLdr = this.el(ids.potLdrLabelLdr);
     this.potLdrValue = this.el(ids.potLdrValue);
     this.ldrRing = this.el(ids.ldrRing);
     this.buttonA = this.el(ids.buttonA);
     this.buttonACap = this.el(ids.buttonACap);
+    this.buttonAPile = this.pile(ids.buttonA);
     this.buttonB = this.el(ids.buttonB);
     this.buttonBCap = this.el(ids.buttonBCap);
+    this.buttonBPile = this.pile(ids.buttonB);
     this.lcdGlass = this.el(ids.lcdGlass);
     this.lcdCells = this.el(ids.lcdCells);
     this.lcdCursor = this.el(ids.lcdCursor);
     this.lcdBlink = this.el(ids.lcdBlink);
     this.backlightSwitch = this.el(ids.backlightSwitch);
-    this.backlightKnob = this.el(ids.backlightKnob);
+    this.backlightKnob = this.stack(ids.backlightKnob);
     this.lcdCellRefs = [];
     for (let row = 0; row < LCD_GEOMETRY.rows; row++) {
       const cells: LcdCellRefs[] = [];
@@ -435,19 +440,20 @@ class BoardViewImpl implements BoardView {
   private updateMotor(): void {
     const { angle, running } = this.board.motor.state;
     const hub = BOARD_GEOMETRY.motorHub;
-    this.patch.attr(this.motorRotor, 'transform', rotate(angle, hub.x, hub.y));
+    for (const el of this.motorRotor) this.patch.attr(el, 'transform', rotate(angle, hub.x, hub.y));
     this.patch.text(this.motorLabel, running ? 'ON' : 'OFF');
     this.patch.attr(this.motorLabel, 'fill-opacity', running ? 1 : 0.7);
+    this.patch.attr(this.scene.world, 'data-motor', running ? 'on' : 'off');
   }
 
   private updateServo(): void {
     const st = this.board.servo.state;
     const shaft = BOARD_GEOMETRY.servoShaft;
     // The horn points straight up at 90°; 0° is to the left and 180° to the right.
-    this.patch.attr(this.servoHorn, 'transform', rotate(st.angle - 90, shaft.x, shaft.y));
+    for (const el of this.servoHorn) this.patch.attr(el, 'transform', rotate(st.angle - 90, shaft.x, shaft.y));
     this.patch.text(this.servoAngle, `${Math.round(st.angle)}°`);
     const status = !st.connected ? 'unplugged' : st.attached ? 'plugged' : 'plugged · no signal';
-    this.setPlugged(this.plugToggles[0], this.servoModule, this.servoStatus, st.connected, status);
+    this.setPlugged('servo', this.plugToggles[0], this.servoModule, this.servoStatus, st.connected, status);
   }
 
   private updatePotLdr(): void {
@@ -458,9 +464,9 @@ class BoardViewImpl implements BoardView {
     this.patch.attr(this.pot, 'aria-valuenow', Math.round(st.pot));
 
     const isPot = st.source === 'pot';
-    this.patch.attr(this.potLdrKnob, 'x', BOARD_GEOMETRY.potLdrKnobX[st.source]);
-    this.patch.attr(this.potLdrLabelPot, 'fill-opacity', isPot ? 1 : 0.5);
-    this.patch.attr(this.potLdrLabelLdr, 'fill-opacity', isPot ? 0.5 : 1);
+    for (const el of this.potLdrKnob) this.patch.attr(el, 'x', BOARD_GEOMETRY.potLdrKnobX[st.source]);
+    this.patch.attr(this.potLdrLabelPot, 'fill-opacity', isPot ? 1 : 0.6);
+    this.patch.attr(this.potLdrLabelLdr, 'fill-opacity', isPot ? 0.6 : 1);
     this.patch.attr(
       this.potLdrSwitch,
       'aria-label',
@@ -471,12 +477,13 @@ class BoardViewImpl implements BoardView {
   }
 
   private updateButtons(): void {
-    this.setButton(this.buttonA, this.buttonACap, this.board.buttonA.state.pressed);
-    this.setButton(this.buttonB, this.buttonBCap, this.board.buttonB.state.pressed);
+    this.setButton(this.buttonA, this.buttonACap, this.buttonAPile, this.board.buttonA.state.pressed);
+    this.setButton(this.buttonB, this.buttonBCap, this.buttonBPile, this.board.buttonB.state.pressed);
   }
 
-  private setButton(group: Element, cap: Element, pressed: boolean): void {
+  private setButton(group: Element, cap: Element, pile: Element, pressed: boolean): void {
     this.patch.cls(cap, 'z1-pressed', pressed);
+    this.patch.cls(pile, 'is-down', pressed); // the whole cap goes down (3D view)
     this.patch.attr(cap, 'transform', pressed ? 'translate(0 2)' : 'translate(0 0)');
     this.patch.attr(group, 'aria-pressed', pressed ? 'true' : 'false');
   }
@@ -486,7 +493,7 @@ class BoardViewImpl implements BoardView {
     const geo = LCD_GEOMETRY;
     const backlit = st.backlight && st.backlightSwitch;
     this.patch.attr(this.lcdGlass, 'fill', backlit ? LCD_GLASS_ON : LCD_GLASS_OFF);
-    this.patch.attr(this.backlightKnob, 'x', BOARD_GEOMETRY.backlightKnobX[st.backlightSwitch ? 'on' : 'off']);
+    for (const el of this.backlightKnob) this.patch.attr(el, 'x', BOARD_GEOMETRY.backlightKnobX[st.backlightSwitch ? 'on' : 'off']);
     this.patch.attr(this.backlightSwitch, 'aria-checked', st.backlightSwitch ? 'true' : 'false');
 
     this.patch.visible(this.lcdCells, st.displayOn);
@@ -553,17 +560,18 @@ class BoardViewImpl implements BoardView {
       ping = age >= 0 && age < PING_FADE_MS ? 1 - age / PING_FADE_MS : 0;
     }
     this.patch.attr(this.ultrasonicPing, 'opacity', ping);
-    this.setPlugged(this.plugToggles[1], this.ultrasonicModule, this.ultrasonicStatus, st.connected);
+    this.setPlugged('ultrasonic', this.plugToggles[1], this.ultrasonicModule, this.ultrasonicStatus, st.connected);
   }
 
   private updateDht(): void {
     const st = this.board.dht.state;
     this.patch.text(this.dhtTemp, st.connected ? `${st.temperature.toFixed(1)} °C` : '— °C');
     this.patch.text(this.dhtHum, st.connected ? `${st.humidity.toFixed(1)} %` : '— %');
-    this.setPlugged(this.plugToggles[2], this.dhtModule, this.dhtStatus, st.connected);
+    this.setPlugged('dht', this.plugToggles[2], this.dhtModule, this.dhtStatus, st.connected);
   }
 
   private setPlugged(
+    name: 'servo' | 'ultrasonic' | 'dht',
     toggle: { cell: Element; header: Element },
     module: Element,
     status: Element,
@@ -571,6 +579,8 @@ class BoardViewImpl implements BoardView {
     statusText = connected ? 'plugged' : 'unplugged',
   ): void {
     this.patch.cls(module, 'z1-unplugged', !connected);
+    // style.css takes the module and its plug off the board
+    this.patch.attr(this.scene.world, `data-${name}`, connected ? 'on' : 'off');
     this.patch.text(status, statusText);
     const checked = connected ? 'true' : 'false';
     this.patch.attr(toggle.cell, 'aria-checked', checked);
@@ -584,16 +594,18 @@ class BoardViewImpl implements BoardView {
   /** Pointer and keyboard (Enter / Space while focused) handling of one push button. */
   private bindButton(group: Element, button: ButtonPeripheral): void {
     const release = (): void => button.release();
-    this.listen(group, 'pointerdown', (e: PointerEvent) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      capturePointer(group, e.pointerId);
-      button.press();
-    });
-    this.listen(group, 'pointerup', release);
-    this.listen(group, 'pointercancel', release);
-    this.listen(group, 'pointerleave', release);
-    this.listen(group, 'lostpointercapture', release);
+    for (const el of this.touchable(group)) {
+      this.listen(el, 'pointerdown', (e: PointerEvent) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        capturePointer(el, e.pointerId);
+        button.press();
+      });
+      this.listen(el, 'pointerup', release);
+      this.listen(el, 'pointercancel', release);
+      this.listen(el, 'pointerleave', release);
+      this.listen(el, 'lostpointercapture', release);
+    }
     this.listen(group, 'keydown', (e: KeyboardEvent) => {
       if (!isActivationKey(e) || e.repeat) return;
       e.preventDefault();
@@ -634,45 +646,46 @@ class BoardViewImpl implements BoardView {
   /** Potentiometer knob: drag (right or up increases), mouse wheel and arrow keys. */
   private bindPot(): void {
     const potLdr = this.board.potLdr;
-    const el = this.pot;
     const turnTo = (value: number): void => potLdr.setPot(clamp(Math.round(value), 0, POT_MAX));
     const endDrag = (e: PointerEvent): void => {
       if (this.potDrag && this.potDrag.pointerId === e.pointerId) this.potDrag = null;
     };
 
-    this.listen(el, 'pointerdown', (e: PointerEvent) => {
-      if (e.button !== 0) return;
-      e.preventDefault();
-      capturePointer(el, e.pointerId);
-      this.potDrag = {
-        pointerId: e.pointerId,
-        startX: e.clientX,
-        startY: e.clientY,
-        startPot: potLdr.state.pot,
-        scale: this.pixelsPerUnit(),
-      };
-      if (typeof el.focus === 'function') el.focus({ preventScroll: true });
-    });
-    this.listen(el, 'pointermove', (e: PointerEvent) => {
-      const drag = this.potDrag;
-      if (!drag || drag.pointerId !== e.pointerId) return;
-      const units = (e.clientX - drag.startX - (e.clientY - drag.startY)) / drag.scale;
-      turnTo(drag.startPot + (units / POT_DRAG_TRAVEL_UNITS) * POT_MAX);
-    });
-    this.listen(el, 'pointerup', endDrag);
-    this.listen(el, 'pointercancel', endDrag);
-    this.listen(el, 'lostpointercapture', endDrag);
-    this.listen(
-      el,
-      'wheel',
-      (e: WheelEvent) => {
+    for (const el of this.touchable(this.pot)) {
+      this.listen(el, 'pointerdown', (e: PointerEvent) => {
+        if (e.button !== 0) return;
         e.preventDefault();
-        if (e.deltaY === 0) return;
-        turnTo(potLdr.state.pot - Math.sign(e.deltaY) * POT_WHEEL_STEP);
-      },
-      { passive: false },
-    );
-    this.listen(el, 'keydown', (e: KeyboardEvent) => {
+        capturePointer(el, e.pointerId);
+        this.potDrag = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startY: e.clientY,
+          startPot: potLdr.state.pot,
+          scale: this.pixelsPerUnit(),
+        };
+        if (typeof this.pot.focus === 'function') this.pot.focus({ preventScroll: true });
+      });
+      this.listen(el, 'pointermove', (e: PointerEvent) => {
+        const drag = this.potDrag;
+        if (!drag || drag.pointerId !== e.pointerId) return;
+        const units = (e.clientX - drag.startX - (e.clientY - drag.startY)) / drag.scale;
+        turnTo(drag.startPot + (units / POT_DRAG_TRAVEL_UNITS) * POT_MAX);
+      });
+      this.listen(el, 'pointerup', endDrag);
+      this.listen(el, 'pointercancel', endDrag);
+      this.listen(el, 'lostpointercapture', endDrag);
+      this.listen(
+        el,
+        'wheel',
+        (e: WheelEvent) => {
+          e.preventDefault();
+          if (e.deltaY === 0) return;
+          turnTo(potLdr.state.pot - Math.sign(e.deltaY) * POT_WHEEL_STEP);
+        },
+        { passive: false },
+      );
+    }
+    this.listen(this.pot, 'keydown', (e: KeyboardEvent) => {
       const step = potKeyStep(e.key);
       if (step === null) return;
       e.preventDefault();
@@ -684,7 +697,7 @@ class BoardViewImpl implements BoardView {
 
   /** A clickable group that runs `action` on click or on Enter / Space while focused. */
   private bindToggle(el: Element, action: () => void): void {
-    this.listen(el, 'click', () => action());
+    for (const target of this.touchable(el)) this.listen(target, 'click', () => action());
     this.listen(el, 'keydown', (e: KeyboardEvent) => {
       if (!isActivationKey(e) || e.repeat) return;
       e.preventDefault();
@@ -706,18 +719,33 @@ class BoardViewImpl implements BoardView {
   // -------------------------------------------------------------------------
 
   private el<T extends Element = Element>(id: string): T {
-    const found = this.svg.querySelector<T>(`#${id}`);
+    const found = this.container.querySelector<T>(`#${id}`);
     if (!found) throw new Error(`board view: the drawing has no element with id "${id}"`);
     return found;
+  }
+
+  /** A moving element and the slices under it that move with it (the sides of a knob, the underside of a horn). */
+  private stack(id: string): Element[] {
+    return [this.el(id), ...this.container.querySelectorAll(`[data-with="${id}"]`)];
+  }
+
+  /** The cap of a push button with its sides. */
+  private pile(buttonId: string): Element {
+    return this.container.querySelector(`[data-cap="${buttonId}"]`)!;
+  }
+
+  /** A control and the raised shapes above it: a click on the top of a part counts as a click on the control. */
+  private touchable(control: Element): Element[] {
+    return [control, ...this.container.querySelectorAll(`[data-for="${control.id}"]`)];
   }
 
   private led(bodyId: string, glowId: string, offOpacity: number): LedRefs {
     return { body: this.el(bodyId), glow: this.el(glowId), offOpacity };
   }
 
-  /** Rendered pixels per viewBox unit (1 when the drawing has no layout yet, e.g. in tests). */
+  /** Rendered pixels per viewBox unit, as if the board lay flat (1 when the drawing has no layout yet, e.g. in tests). */
   private pixelsPerUnit(): number {
-    const width = this.svg.getBoundingClientRect().width;
+    const width = this.scene.world.offsetWidth;
     return width > 0 ? width / BOARD_VIEWBOX.width : 1;
   }
 

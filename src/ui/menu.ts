@@ -25,8 +25,9 @@ export interface MenuGroup {
 export interface MenuOptions {
   /** The visible label of the trigger, e.g. "Share" (before the ▾). */
   label: string;
-  /** An icon (`aria-hidden`) before the label. */
+  /** An icon (`aria-hidden`) before the label; `iconName` draws it (icons.css), the character is what shows without styles. */
   icon?: string;
+  iconName?: string;
   /** `aria-label` of the trigger. */
   ariaLabel: string;
   /** Tooltip of the trigger. */
@@ -67,12 +68,18 @@ export function createMenu(container: HTMLElement, options: MenuOptions, groups:
     const icon = document.createElement('span');
     icon.setAttribute('aria-hidden', 'true');
     icon.textContent = options.icon;
+    if (options.iconName) {
+      icon.className = 'z1-icon';
+      icon.dataset.icon = options.iconName;
+    }
     trigger.append(icon, ' ');
   }
   const label = document.createElement('span');
   label.className = 'z1-btn-label';
   label.textContent = options.label;
   const caret = document.createElement('span');
+  caret.className = 'z1-icon z1-caret';
+  caret.dataset.icon = 'caret';
   caret.setAttribute('aria-hidden', 'true');
   caret.textContent = '▾';
   trigger.append(label, ' ', caret);

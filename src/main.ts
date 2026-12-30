@@ -3,6 +3,7 @@
  * board, then mounts the simulator UI into `<div id="app">`.
  */
 import './ui/style.css';
+import './ui/icons.css';
 import { RealClock } from './runtime/clock';
 import { createZero1Board } from './zero1';
 import { loadConfig } from './ui/settings';

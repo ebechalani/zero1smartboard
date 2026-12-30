@@ -33,17 +33,15 @@ BLUE = (0, 0, 80)
 
 np = NeoPixel(Pin(RGB_PIN), 1)   # 1 LED on pin 9
 
-
-def show_colour(colour):
-    """Sets the LED to one colour."""
-    np[0] = colour
-    np.write()
-
-
 while True:
-    show_colour(RED)
+    np[0] = RED                # choose the colour ...
+    np.write()                 # ... and send it to the LED
     time.sleep(WAIT_TIME)
-    show_colour(GREEN)
+
+    np[0] = GREEN
+    np.write()
     time.sleep(WAIT_TIME)
-    show_colour(BLUE)
+
+    np[0] = BLUE
+    np.write()
     time.sleep(WAIT_TIME)

@@ -15,11 +15,12 @@
  */
 import type { BuildOutput, DownloadProgress, WorkerRequest, WorkerResponse } from './toolchain/protocol';
 import type { ToolchainManifest } from './toolchain/types';
-import { UNO_USB_FILTERS, getWebSerial, requestBoardPort, uploadWithWebSerial, type WebSerialLike, type WebSerialPortLike } from './serial/webserial';
+import { UNO_USB_FILTERS, getWebSerial, uploadWithWebSerial, type WebSerialLike, type WebSerialPortLike } from './serial/webserial';
+import { BoardPorts, isAndroid, noSerialReason, type PortStorage } from './serial/board-ports';
 import type { UploadProgress, UploadResult } from './serial/uploader';
 import type { TraceFn } from './serial/stk500';
-import { UploadError } from './serial/errors';
 
+export { LAST_PORT_KEY, isAndroid } from './serial/board-ports';
 export type { BuildOutput, DownloadProgress } from './toolchain/protocol';
 export type { UploadProgress, UploadResult } from './serial/uploader';
 
@@ -102,18 +103,11 @@ export function supportsModuleWorkers(): boolean {
   return supported;
 }
 
-/** Android: Chrome there has navigator.serial, but for Bluetooth only, never a USB board. */
-export function isAndroid(nav: { userAgent?: string; userAgentData?: { platform?: string } } = globalThis.navigator ?? {}): boolean {
-  return nav.userAgentData?.platform === 'Android' || /\bAndroid\b/.test(nav.userAgent ?? '');
-}
-
 /** The synchronous part of feature detection (everything but the manifest). */
 export function browserSupportsUpload(serial: WebSerialLike | null = getWebSerial(), android = isAndroid()): UploadSupport {
   const fail = (reason: UnsupportedReason): UploadSupport => ({ ok: false, reason, message: UNSUPPORTED_TEXT[reason] });
-  // First: Chrome and Edge expose navigator.serial only on secure pages, so on a plain http:// copy
-  // the missing serial would otherwise send a Chrome user off to "use Chrome or Edge".
-  if ((globalThis as { isSecureContext?: boolean }).isSecureContext === false) return fail('insecure-context');
-  if (!serial || android) return fail('no-serial');
+  const noSerial = noSerialReason(serial, android);
+  if (noSerial) return fail(noSerial);
   if (typeof WebAssembly === 'undefined' || typeof WebAssembly.instantiate !== 'function') return fail('no-wasm');
   if (!supportsModuleWorkers()) return fail('no-module-worker');
   return { ok: true, message: '' };
@@ -147,8 +141,10 @@ export async function detectUploadSupport(options: { baseUrl?: string; serial?: 
 }
 
 export interface UploadServiceOptions {
+  /** The boards this page may talk to, shared with the Serial Monitor (default: its own, from `serial` and `storage`). */
+  ports?: BoardPorts;
   /** Where the board of the last successful upload is remembered (default localStorage; null = nowhere). */
-  storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
+  storage?: PortStorage | null;
   /** The toolchain folder URL (default: `<site>/toolchain/`). */
   baseUrl?: string;
   /** The manifest, when detectUploadSupport() already fetched it. */
@@ -159,50 +155,15 @@ export interface UploadServiceOptions {
   fetch?: typeof fetch;
 }
 
-/** The chooser's list: the USB-serial chips of the ZERO1 board and UNO-type boards (one list, webserial.ts). */
-const CHOOSER_FILTERS = UNO_USB_FILTERS;
-
 function defaultCreateWorker(): Worker {
   return new Worker(new URL('./toolchain/worker.ts', import.meta.url), { type: 'module', name: 'zero1-toolchain' });
 }
 
 /** The real service: a toolchain worker + Web Serial. */
-/** localStorage key of the USB ids of the board of the last successful upload (`{"vid":1027,"pid":24577}`). */
-export const LAST_PORT_KEY = 'z1.upload.port';
-
-interface UsbIds {
-  vid: number;
-  pid: number | null;
-}
-
-function defaultStorage(): Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null; // storage blocked: the chooser comes back every time
-  }
-}
-
-function readLastPort(storage: Pick<Storage, 'getItem'> | null): UsbIds | null {
-  try {
-    const raw = storage?.getItem(LAST_PORT_KEY);
-    if (!raw) return null;
-    const v = JSON.parse(raw) as { vid?: unknown; pid?: unknown };
-    return typeof v.vid === 'number' ? { vid: v.vid, pid: typeof v.pid === 'number' ? v.pid : null } : null;
-  } catch {
-    return null;
-  }
-}
-
-function sameUsbIds(info: { usbVendorId?: number; usbProductId?: number } | undefined, last: UsbIds): boolean {
-  return info?.usbVendorId === last.vid && (info.usbProductId ?? null) === last.pid;
-}
-
 export class UploadService implements UploadServiceLike {
   private readonly baseUrl: string;
   private readonly createWorker: () => Worker;
-  private readonly serial: WebSerialLike | null;
-  private readonly storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> | null;
+  private readonly ports: BoardPorts;
   private readonly fetchFn: typeof fetch;
   private manifest: ToolchainManifest | undefined;
   private worker: Worker | null = null;
@@ -214,8 +175,7 @@ export class UploadService implements UploadServiceLike {
     this.baseUrl = (options.baseUrl ?? toolchainBaseUrl()).replace(/\/?$/, '/');
     this.manifest = options.manifest;
     this.createWorker = options.createWorker ?? defaultCreateWorker;
-    this.serial = options.serial === undefined ? getWebSerial() : options.serial;
-    this.storage = options.storage === undefined ? defaultStorage() : options.storage;
+    this.ports = options.ports ?? new BoardPorts({ serial: options.serial, storage: options.storage });
     this.fetchFn = options.fetch ?? ((input, init) => fetch(input, init));
   }
 
@@ -293,40 +253,19 @@ export class UploadService implements UploadServiceLike {
   }
 
   requestPort(options: { anyPort?: boolean } = {}): Promise<WebSerialPortLike> {
-    if (!this.serial) return Promise.reject(new UploadError('UNSUPPORTED', UNSUPPORTED_TEXT['no-serial']));
-    return requestBoardPort(this.serial, options.anyPort ? null : CHOOSER_FILTERS);
+    return this.ports.request(options);
   }
 
-  async knownPort(): Promise<WebSerialPortLike | null> {
-    if (!this.serial) return null;
-    let ports: WebSerialPortLike[];
-    try {
-      ports = (await this.serial.getPorts()).filter((p) => p.connected !== false);
-    } catch {
-      return null;
-    }
-    const last = readLastPort(this.storage);
-    const same = last ? ports.filter((p) => sameUsbIds(p.getInfo?.(), last)) : [];
-    if (same.length === 1) return same[0]!;
-    return ports.length === 1 ? ports[0]! : null;
+  knownPort(): Promise<WebSerialPortLike | null> {
+    return this.ports.known();
   }
 
   rememberPort(port: WebSerialPortLike): void {
-    const info = port.getInfo?.();
-    if (info?.usbVendorId === undefined) return; // a port without USB ids (Bluetooth) is not worth remembering
-    try {
-      this.storage?.setItem(LAST_PORT_KEY, JSON.stringify({ vid: info.usbVendorId, pid: info.usbProductId ?? null }));
-    } catch {
-      // private mode or quota: the chooser simply comes back next time
-    }
+    this.ports.remember(port);
   }
 
   forgetPort(): void {
-    try {
-      this.storage?.removeItem(LAST_PORT_KEY);
-    } catch {
-      // nothing to forget
-    }
+    this.ports.forget();
   }
 
   async upload(hex: string, options: UploadOptions = {}): Promise<UploadResult> {
@@ -343,5 +282,5 @@ export class UploadService implements UploadServiceLike {
   }
 }
 
-/** The chooser filters (exported for tests and docs). */
-export const BOARD_USB_FILTERS = CHOOSER_FILTERS;
+/** The chooser's list: the USB-serial chips of the ZERO1 board and UNO-type boards (exported for tests and docs). */
+export const BOARD_USB_FILTERS = UNO_USB_FILTERS;

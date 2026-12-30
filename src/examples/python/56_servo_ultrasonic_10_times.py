@@ -34,17 +34,19 @@ sonar = HCSR04()
 servo = Servo()
 servo.angle(0)                 # start closed
 
-for round_number in range(1, 11):      # 1, 2, ... 10
-    angle = 0                          # closed, unless something is close
+for n in range(1, 11):          # 10 rounds: 1, 2, ... 10
     try:
         distance = sonar.distance_cm()
+    except OSError:            # no echo: stay closed
+        servo.angle(0)
+        print(f"Round {n}: no echo -> servo 0")
+    else:
         if distance < LIMIT_CM:
-            angle = 180                # something is close: open
-        seen = f"{distance:.1f} cm"     # what the sensor saw
-    except OSError:
-        seen = "no echo"
-    servo.angle(angle)
-    print(f"Round {round_number}: {seen} -> servo {angle}")
+            servo.angle(180)   # something is close: open
+            print(f"Round {n}: {distance:.1f} cm -> servo 180")
+        else:
+            servo.angle(0)     # nothing near: closed
+            print(f"Round {n}: {distance:.1f} cm -> servo 0")
     time.sleep(1)
 
 servo.angle(0)                 # back to the rest position

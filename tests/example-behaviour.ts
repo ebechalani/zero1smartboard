@@ -162,7 +162,7 @@ export function behaviourKit(sourceOf: SourceOf): BehaviourKit {
   return { runExample, drive, timeline, highPulses };
 }
 
-/** Every value the 7-segment latch held at a rising edge of the latch pin (D11). */
+/** The patterns the 7-segment display showed, in order (latched at a rising edge of D11; the same pattern sent again is not a change). */
 function latchedSequence(kit: BehaviourKit, id: string, before: (b: Zero1Board) => void, stopAfterMs: number) {
   const seen: number[] = [];
   return kit
@@ -171,7 +171,8 @@ function latchedSequence(kit: BehaviourKit, id: string, before: (b: Zero1Board) 
       before: (b) => {
         before(b);
         b.on((e) => {
-          if (e.type === 'digitalWrite' && e.pin === 11 && e.level === 1) seen.push(b.sevenSeg.state.latched);
+          if (e.type !== 'digitalWrite' || e.pin !== 11 || e.level !== 1) return;
+          if (b.sevenSeg.state.latched !== seen.at(-1)) seen.push(b.sevenSeg.state.latched);
         });
       },
     })

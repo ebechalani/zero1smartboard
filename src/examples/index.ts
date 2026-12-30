@@ -94,21 +94,21 @@ export const EXAMPLES: Example[] = [
     id: '02_traffic_lights',
     title: 'Traffic lights',
     group: 'Outputs',
-    description: 'Red and green LEDs alternate every 2 s with the built-in L LED; introduces functions with parameters.',
+    description: 'Red and green LEDs alternate every 2 s with the built-in L LED, then green blinks 3 times with a for loop.',
     source: trafficLights,
   },
   {
     id: '03_buzzer_melody',
     title: 'Buzzer melody',
     group: 'Outputs',
-    description: 'Plays "Frere Jacques" on the buzzer (D8) with tone() and a note table.',
+    description: 'Plays "Frere Jacques" on the buzzer (D8) note by note: tone(), then delay().',
     source: buzzerMelody,
   },
   {
     id: '04_rgb_rainbow',
     title: 'RGB rainbow',
     group: 'Outputs',
-    description: 'The NeoPixel RGB LED (D9) cycles through the rainbow using ColorHSV().',
+    description: 'The NeoPixel RGB LED (D9) cycles through the rainbow: three for loops mix red, green and blue.',
     source: rgbRainbow,
   },
   {
@@ -129,7 +129,7 @@ export const EXAMPLES: Example[] = [
     id: '07_dc_motor',
     title: 'DC motor on / off',
     group: 'Outputs',
-    description: 'The motor (A0) runs 2 s and stops 2 s using millis() while the L LED keeps blinking.',
+    description: 'The motor (A0) runs 2 s and stops 2 s; the L LED is on while it runs.',
     source: dcMotor,
   },
 
@@ -145,7 +145,7 @@ export const EXAMPLES: Example[] = [
     id: '11_button_toggle',
     title: 'Button toggle (debounce)',
     group: 'Inputs',
-    description: 'Each press of Button 1 toggles the red LED; edge detection with debouncing.',
+    description: 'Each press of Button 1 switches the red LED on or off; the program waits for the release (debounce).',
     source: buttonToggle,
   },
   {
@@ -189,7 +189,7 @@ export const EXAMPLES: Example[] = [
     id: '20_lcd_hello',
     title: 'LCD hello',
     group: 'Display',
-    description: 'Shows "Hello, ZERO1!" and a seconds counter on the I2C LCD (0x27) with millis().',
+    description: 'Shows "Hello, ZERO1!" and a seconds counter on the I2C LCD (0x27).',
     source: lcdHello,
   },
   {
@@ -219,7 +219,7 @@ export const EXAMPLES: Example[] = [
     id: '32_reaction_game',
     title: 'Reaction game',
     group: 'Projects',
-    description: 'Countdown on the 7-segment, random wait, then measure how fast you press Button 2; score on Serial.',
+    description: 'Countdown on the 7-segment, random wait, then Serial prints how fast you press Button 2.',
     source: reactionGame,
   },
   {

@@ -16,7 +16,7 @@ export interface Controls {
   refresh(): void;
 }
 
-/** Slider definitions: id → how to read/write the board. */
+/** Slider definitions: id → how to read/write the board. style.css gives each its colour and icons.css its icon, by the id. */
 interface SliderDef {
   id: string;
   label: string;
@@ -26,8 +26,6 @@ interface SliderDef {
   format(value: number): string;
   read(board: Zero1Board): number;
   write(board: Zero1Board, value: number): void;
-  /** Optional icons shown left/right of the slider. */
-  icons?: [string, string];
   /** Optional per-slider hint (e.g. "switch is on POT"). */
   hint?: string;
 }
@@ -53,7 +51,6 @@ const SLIDERS: readonly SliderDef[] = [
     format: (v) => `${v} %`,
     read: (b) => b.potLdr.state.light,
     write: (b, v) => b.potLdr.setLight(v),
-    icons: ['🌙', '☀️'],
     hint: 'Only read when the POT/LDR switch is on LDR.',
   },
   {
@@ -122,10 +119,13 @@ const PLUG_CHECKS: readonly CheckDef[] = [
 export function createControls(container: HTMLElement, board: Zero1Board, options: ControlsOptions): Controls {
   container.classList.add('z1-inputs');
 
+  const head = document.createElement('div');
+  head.className = 'z1-inputs-head';
   const title = document.createElement('h2');
   title.className = 'z1-panel-title';
   title.textContent = 'Inputs';
-  container.appendChild(title);
+  head.appendChild(title);
+  container.appendChild(head);
 
   // --- A3 source badge (POT / LDR switch mirror) ---
   const sourceRow = document.createElement('div');
@@ -141,8 +141,14 @@ export function createControls(container: HTMLElement, board: Zero1Board, option
     board.potLdr.setSource(board.potLdr.state.source === 'pot' ? 'ldr' : 'pot');
     refresh();
   });
+  const sourceText = document.createElement('span');
+  const sourceIcon = document.createElement('span');
+  sourceIcon.className = 'z1-icon';
+  sourceIcon.dataset.icon = 'swap';
+  sourceIcon.setAttribute('aria-hidden', 'true');
+  sourceButton.append(sourceText, sourceIcon);
   sourceRow.append(sourceLabel, sourceButton);
-  container.appendChild(sourceRow);
+  head.appendChild(sourceRow);
 
   // --- Sliders ---
   const sliders = SLIDERS.map((def) => {
@@ -150,42 +156,36 @@ export function createControls(container: HTMLElement, board: Zero1Board, option
     row.className = 'z1-control';
     row.dataset.control = def.id;
 
+    const icon = document.createElement('span');
+    icon.className = 'z1-control-icon';
+    icon.setAttribute('aria-hidden', 'true');
+    const drawing = document.createElement('span');
+    drawing.className = 'z1-icon';
+    drawing.dataset.icon = def.id;
+    icon.appendChild(drawing);
+
     const label = document.createElement('label');
     label.htmlFor = `z1-input-${def.id}`;
     label.textContent = def.label;
 
-    const track = document.createElement('div');
-    track.className = 'z1-control-track';
     const input = document.createElement('input');
     input.type = 'range';
     input.id = `z1-input-${def.id}`;
     input.min = String(def.min);
     input.max = String(def.max);
     input.step = String(def.step);
-    if (def.icons) {
-      const left = document.createElement('span');
-      left.className = 'z1-control-icon';
-      left.setAttribute('aria-hidden', 'true');
-      left.textContent = def.icons[0];
-      const right = document.createElement('span');
-      right.className = 'z1-control-icon';
-      right.setAttribute('aria-hidden', 'true');
-      right.textContent = def.icons[1];
-      track.append(left, input, right);
-    } else {
-      track.appendChild(input);
-    }
 
     const value = document.createElement('output');
     value.className = 'z1-control-value';
     value.setAttribute('for', input.id);
 
-    row.append(label, track, value);
+    row.append(icon, label, value, input);
     if (def.hint) {
       const hint = document.createElement('span');
       hint.className = 'z1-control-hint';
       hint.textContent = def.hint;
       row.appendChild(hint);
+      row.title = def.hint; // a short window has no room for the line (style.css)
     }
     container.appendChild(row);
 
@@ -200,10 +200,18 @@ export function createControls(container: HTMLElement, board: Zero1Board, option
     window.addEventListener('pointerup', endDrag);
     window.addEventListener('pointercancel', endDrag);
     input.addEventListener('blur', endDrag);
+
+    /** The coloured part of the track ends at the thumb: `--at` is its position, 0 to 1 (style.css). */
+    let at = '';
+    const paint = (): void => {
+      const next = ((Number(input.value) - def.min) / (def.max - def.min)).toFixed(3);
+      if (next !== at) input.style.setProperty('--at', (at = next));
+    };
     input.addEventListener('input', () => {
       const v = Number(input.value);
       def.write(board, v);
       value.value = def.format(v);
+      paint();
     });
 
     return {
@@ -211,6 +219,7 @@ export function createControls(container: HTMLElement, board: Zero1Board, option
       row,
       input,
       value,
+      paint,
       isDragging: () => dragging,
     };
   });
@@ -230,13 +239,14 @@ export function createControls(container: HTMLElement, board: Zero1Board, option
 
   const refresh = (): void => {
     const source = board.potLdr.state.source;
-    const sourceText = source === 'pot' ? 'POT (potentiometer)' : 'LDR (light sensor)';
-    if (sourceButton.textContent !== sourceText) sourceButton.textContent = sourceText;
+    const sourceName = source === 'pot' ? 'POT (potentiometer)' : 'LDR (light sensor)';
+    if (sourceText.textContent !== sourceName) sourceText.textContent = sourceName;
     sourceButton.dataset.source = source;
 
     for (const s of sliders) {
       const v = s.def.read(board);
       if (!s.isDragging() && Number(s.input.value) !== v) s.input.value = String(v);
+      s.paint();
       const text = s.def.format(v);
       if (s.value.value !== text) s.value.value = text;
       if (s.def.id === 'pot' || s.def.id === 'light') {

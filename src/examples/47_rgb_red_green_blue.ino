@@ -25,22 +25,21 @@ const int WAIT_TIME = 1000;   // milliseconds per colour
 
 Adafruit_NeoPixel pixels(1, RGB_PIN, NEO_GRB + NEO_KHZ800);   // 1 LED on pin 9
 
-// Sets the LED to one colour (each value 0..255)
-void showColor(int red, int green, int blue) {
-  pixels.setPixelColor(0, pixels.Color(red, green, blue));
-  pixels.show();
-}
-
 void setup() {
   pixels.begin();
   pixels.setBrightness(80);   // a soft light (0..255)
 }
 
 void loop() {
-  showColor(255, 0, 0);       // red
+  pixels.setPixelColor(0, pixels.Color(255, 0, 0));   // red
+  pixels.show();
   delay(WAIT_TIME);
-  showColor(0, 255, 0);       // green
+
+  pixels.setPixelColor(0, pixels.Color(0, 255, 0));   // green
+  pixels.show();
   delay(WAIT_TIME);
-  showColor(0, 0, 255);       // blue
+
+  pixels.setPixelColor(0, pixels.Color(0, 0, 255));   // blue
+  pixels.show();
   delay(WAIT_TIME);
 }

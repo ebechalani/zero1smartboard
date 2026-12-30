@@ -32,16 +32,6 @@ const int LIMIT_CM = 10;
 
 Servo myServo;
 
-float readDistanceCm() {
-  digitalWrite(TRIG_PIN, LOW);
-  delayMicroseconds(2);
-  digitalWrite(TRIG_PIN, HIGH);
-  delayMicroseconds(10);
-  digitalWrite(TRIG_PIN, LOW);
-  long duration = pulseIn(ECHO_PIN, HIGH, 30000);
-  return duration * 0.0343 / 2;
-}
-
 void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
@@ -50,19 +40,30 @@ void setup() {
   Serial.begin(9600);
 
   for (int i = 1; i <= 10; i++) {
-    float distance = readDistanceCm();
-    int angle = 0;
-    if (distance > 0 && distance < LIMIT_CM) {   // > 0: ignore "no echo"
-      angle = 180;
-    }
-    myServo.write(angle);
+    // Measure: send a 10 microsecond pulse on TRIG, then time the echo
+    digitalWrite(TRIG_PIN, LOW);
+    delayMicroseconds(2);
+    digitalWrite(TRIG_PIN, HIGH);
+    delayMicroseconds(10);
+    digitalWrite(TRIG_PIN, LOW);
+    long duration = pulseIn(ECHO_PIN, HIGH, 30000);   // microseconds (0 = no echo)
+    float distance = duration * 0.0343 / 2;           // centimetres
 
+    // Print the round and the distance
     Serial.print("Round ");
     Serial.print(i);
     Serial.print(": ");
     Serial.print(distance, 1);
-    Serial.print(" cm -> servo ");
-    Serial.println(angle);
+    Serial.print(" cm");
+
+    // Decide and move
+    if (distance > 0 && distance < LIMIT_CM) {        // > 0: ignore "no echo"
+      myServo.write(180);
+      Serial.println(" -> servo 180");
+    } else {
+      myServo.write(0);
+      Serial.println(" -> servo 0");
+    }
     delay(1000);
   }
   myServo.write(0);   // back to the rest position

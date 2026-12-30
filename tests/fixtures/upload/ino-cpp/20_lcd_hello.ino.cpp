@@ -8,7 +8,7 @@
     - The LiquidCrystal_I2C library: init(), backlight(), setCursor(), print().
     - The screen has 2 rows of 16 characters. setCursor(column, row) chooses
       where the next text goes; both start at 0.
-    - A counter that runs with millis(): loop() is never blocked by delay().
+    - A counter: a variable that grows by 1 every second.
 
   PARTS AND PINS
     - LCD 16x2 ........... SDA = A4, SCL = A5 (I2C address 0x27)
@@ -30,11 +30,11 @@
 
 LiquidCrystal_I2C lcd(0x27, 16, 2);   // I2C address 0x27, 16 columns, 2 rows
 
-unsigned long lastUpdate = 0;         // when we last refreshed the counter
+int seconds = 0;                      // the counter
 
 #line 33 "20_lcd_hello.ino"
 void setup();
-#line 44 "20_lcd_hello.ino"
+#line 41 "20_lcd_hello.ino"
 void loop();
 #line 33 "20_lcd_hello.ino"
 void setup() {
@@ -43,18 +43,15 @@ void setup() {
 
   lcd.setCursor(0, 0);   // column 0, row 0 = top left corner
   lcd.print("Hello, ZERO1!");
-
-  lcd.setCursor(0, 1);   // column 0, row 1 = second row
-  lcd.print("Time: 0 s");
 }
 
 void loop() {
-  // Refresh the counter once per second, without delay() (see 07_dc_motor)
-  if (millis() - lastUpdate >= 1000) {
-    lastUpdate = millis();
-    lcd.setCursor(6, 1);            // just after "Time: "
-    lcd.print(millis() / 1000);     // whole seconds (integer division)
-    lcd.print(" s");
-  }
+  lcd.setCursor(0, 1);   // column 0, row 1 = second row
+  lcd.print("Time: ");
+  lcd.print(seconds);
+  lcd.print(" s");
+
+  delay(1000);           // wait one second ...
+  seconds = seconds + 1; // ... and count it
 }
 

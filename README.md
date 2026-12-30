@@ -21,17 +21,21 @@ No installation is needed for students: the simulator is a static web page.
   `7 / 2` is `3`, `map()` truncates, `Serial.print(3.0)` prints `3.00`, and
   `abort()` stops the program. A sketch that overflows now shows the board's
   surprising result instead of the mathematically right one.
-- **Interactive board** — click the buttons, turn the potentiometer, flip the
-  POT/LDR switch, set the light level, temperature, humidity and distance,
-  unplug the servo / ultrasonic / DHT22 modules.
-- **Serial Monitor**, **Pin Map** (the lesson table with live pin states),
-  **console** with error messages a student can understand, and a
-  **Generated JS** tab for the curious.
+- **Interactive board in 3D** — click the buttons, turn the potentiometer, flip
+  the POT/LDR switch, set the light level, temperature, humidity and distance,
+  unplug the servo / ultrasonic / DHT22 modules. Drag the board to turn it;
+  *Flat* shows it from above.
+- **Serial Monitor** for the simulation *and* the real board: with the ZERO1
+  board on the USB cable (Chrome or Edge), *Real board* shows what the sketch on
+  the board prints, and sends it what you type.
+- **Pin Map** (the lesson table with live pin states), **console** with error
+  messages a student can understand, and a **Generated JS** tab for the curious.
 - **New** starts from the same blank sketch as the Arduino IDE's
   *File > New* (or an empty blocks program), asking first if work would be
   lost (an example that was not changed never asks, even after a reload).
-- **41 example sketches**, each with its expected behaviour written in the
-  header comment: 21 lesson sketches grouped by Outputs, Inputs, Display and
+- **41 example sketches**, written with `setup()` and `loop()` only (no other
+  function to learn first), each with its expected behaviour in the header
+  comment: 21 lesson sketches grouped by Outputs, Inputs, Display and
   Projects, then 20 short part-by-part sketches grouped by LED, Buzzer, Push
   Button, RGB LED, LDR, Seven-Segment, Ultrasonic, Servo Motor, DHT Sensor
   and DC Motor (the same groups exist as block programs in Blocks mode).

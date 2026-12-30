@@ -8,7 +8,7 @@
  * payload (note, Python lines, X-sketch-error, success note).
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { BLOCKED_TEXT, BOARD_DRIVER, CH340_DRIVER, FIRST_TIME_TEXT, KNOWN_BOARD_TEXT, LINUX_PORT_HINT, NO_BOARD_TEXT, UPLOAD_DONE_KEY, createUploadDialog, detectOs, HELP_TEXT, sizeText, type ClientOs, type UploadDialog } from '../src/upload/ui/upload-dialog';
+import { BLOCKED_TEXT, BOARD_DRIVER, CH340_DRIVER, FIRST_TIME_TEXT, KNOWN_BOARD_TEXT, LINUX_PORT_HINT, MONITOR_BUTTON_TEXT, NO_BOARD_TEXT, UPLOAD_DONE_KEY, createUploadDialog, detectOs, HELP_TEXT, sizeText, type ClientOs, type UploadDialog } from '../src/upload/ui/upload-dialog';
 import { browserSupportsUpload, installUploadButton, isAndroid, UNSUPPORTED_ADVICE, UNSUPPORTED_FALLBACK, UNSUPPORTED_TEXT } from '../src/upload';
 import type { ConsoleMessage } from '../src/types';
 import { FAILED_BUILD, FakeUploadService, OK_BUILD, type FakeUploadServiceOptions } from './fakes/upload/fake-upload-service';
@@ -179,7 +179,7 @@ describe('compile errors', () => {
 
 describe('Python mode (docs/PYTHON.md §7.12)', () => {
   const X_SKETCH = 'Python translation error (a bug in the simulator, please tell your teacher): ';
-  const DONE = 'Done — the program is running on the board. Its print() output: open the Arduino IDE Serial Monitor at 9600 baud.';
+  const DONE = 'Done — the program is running on the board. Its print() output is in the Serial Monitor (Real board).';
   const payload = {
     code: SKETCH,
     kind: 'python' as const,
@@ -294,6 +294,82 @@ describe('the board chosen before (no chooser while it stays plugged in)', () =>
     m.click('choose');
     await until(m, 'done');
     expect(m.role('known').hidden).toBe(true);
+  });
+});
+
+describe('the Serial Monitor shares the port (docs/UPLOAD.md §7)', () => {
+  function mountWithMonitor(options: FakeUploadServiceOptions = {}, lent: () => Promise<void> = async () => undefined): { m: Mounted; log: string[] } {
+    const m = mount(options);
+    m.dialog.element.remove();
+    const log: string[] = [];
+    const upload = m.service.upload.bind(m.service);
+    m.service.upload = (hex, o) => (log.push('upload'), upload(hex, o));
+    const dialog = createUploadDialog(document.body, {
+      service: m.service,
+      now: humanClock(),
+      monitor: {
+        lend: () => (log.push('lend'), lent()),
+        takeBack: (port, payload) => void log.push(`takeBack:${port ? 'running' : 'failed'}:${payload.prints ? 'prints' : 'silent'}`),
+        open: () => void log.push('open'),
+      },
+    });
+    const el = dialog.element;
+    const role = (name: string): HTMLElement => el.querySelector<HTMLElement>(`[data-role="${name}"]`)!;
+    const button = (action: string): HTMLButtonElement => el.querySelector<HTMLButtonElement>(`[data-action="${action}"]`)!;
+    return { m: { ...m, dialog, el, role, button, click: (a) => button(a).click(), stageText: () => role('stage-text').textContent! }, log };
+  }
+
+  it('an upload borrows the port, gives it back, and Done leads to the Serial Monitor when the sketch prints', async () => {
+    const { m, log } = mountWithMonitor({ known: true });
+    m.dialog.open({ code: SKETCH, kind: 'code', prints: true });
+    expect(m.button('monitor').hidden).toBe(true);
+    await until(m, 'done');
+    for (let i = 0; i < 3; i++) await turn();
+    expect(log).toEqual(['lend', 'upload', 'takeBack:running:prints']);
+    expect(m.button('monitor').hidden).toBe(false);
+    expect(m.button('monitor').textContent).toBe(MONITOR_BUTTON_TEXT);
+    expect(m.button('close').classList.contains('z1-btn-primary')).toBe(false); // one main button
+    m.click('monitor');
+    expect(log.at(-1)).toBe('open');
+    expect(m.dialog.isOpen()).toBe(false);
+  });
+
+  it('no way to the Serial Monitor for a sketch that prints nothing', async () => {
+    const { m, log } = mountWithMonitor({ known: true });
+    m.dialog.open({ code: SKETCH, kind: 'code', prints: false });
+    await until(m, 'done');
+    for (let i = 0; i < 3; i++) await turn();
+    expect(log).toEqual(['lend', 'upload', 'takeBack:running:silent']);
+    expect(m.button('monitor').hidden).toBe(true);
+    expect(m.button('close').classList.contains('z1-btn-primary')).toBe(true);
+  });
+
+  it('gives the port back after a failed and after a cancelled upload too', async () => {
+    const { m, log } = mountWithMonitor({ known: true, uploadError: 'NO_ANSWER' });
+    m.dialog.open({ code: SKETCH, kind: 'code', prints: true });
+    await until(m, 'error');
+    for (let i = 0; i < 3; i++) await turn();
+    expect(log).toEqual(['lend', 'upload', 'takeBack:failed:prints']);
+    expect(m.button('monitor').hidden).toBe(true);
+    const held = mountWithMonitor({ known: true, hold: true });
+    held.m.dialog.open({ code: SKETCH, kind: 'code', prints: true });
+    for (let i = 0; i < 50 && !held.m.service.releaseAvailable(); i++) await turn();
+    held.m.click('cancel');
+    held.m.service.release();
+    await until(held.m, 'error');
+    for (let i = 0; i < 3; i++) await turn();
+    expect(held.log).toEqual(['lend', 'upload', 'takeBack:failed:prints']);
+  });
+
+  it('Cancel works while the Serial Monitor is still closing the port: nothing was uploaded', async () => {
+    const { m, log } = mountWithMonitor({ known: true }, () => new Promise(() => undefined));
+    m.dialog.open({ code: SKETCH, kind: 'code', prints: true });
+    for (let i = 0; i < 50 && !log.includes('lend'); i++) await turn();
+    m.click('cancel');
+    await until(m, 'error');
+    for (let i = 0; i < 3; i++) await turn();
+    expect(log).toEqual(['lend', 'takeBack:failed:prints']);
+    expect(m.stageText()).toBe('Upload cancelled');
   });
 });
 

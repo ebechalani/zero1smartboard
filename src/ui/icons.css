@@ -1,0 +1,102 @@
+/* The icons of the interface. The stylesheet draws them, in the colour of the text around them, so they look
+   the same on every computer (emoji and symbols do not). The characters in the markup (▶, 📂, ⚙…) stay for
+   a page without styles. */
+
+.z1-icon,
+.z1-mode-btn::before,
+.z1-tab::before,
+[data-slot='examples'] > .z1-btn::before {
+  content: '';
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  font-size: 0;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+  forced-color-adjust: none;
+}
+
+.z1-icon[data-icon='new'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z'/%3E%3Cpath d='M14 3v5h5M12 11.5v6M9 14.5h6'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='load'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M3 18V6a2 2 0 0 1 2-2h4l2.2 3H18a2 2 0 0 1 2 2v1'/%3E%3Cpath d='M3 18.5 5.7 11.4A2 2 0 0 1 7.6 10H21.5l-2.8 8.6A2 2 0 0 1 16.8 20H4.5A1.5 1.5 0 0 1 3 18.5z'/%3E%3C/svg%3E");
+}
+[data-slot='examples'] > .z1-btn {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.7 10.7c.7.6 1.1 1.3 1.2 2.3h5c.1-1 .5-1.7 1.2-2.3A6 6 0 0 0 12 3z'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='run'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000'%3E%3Cpath d='M7 4.7v14.6a1 1 0 0 0 1.5.9l12-7.3a1 1 0 0 0 0-1.8l-12-7.3A1 1 0 0 0 7 4.7z'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='stop'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='%23000'%3E%3Crect x='5' y='5' width='14' height='14' rx='3'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='settings'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Ccircle cx='12' cy='12' r='2.6'/%3E%3Ccircle cx='12' cy='12' r='6.4'/%3E%3Cpath d='M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='share'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Ccircle cx='18' cy='5.5' r='2.7'/%3E%3Ccircle cx='6' cy='12' r='2.7'/%3E%3Ccircle cx='18' cy='18.5' r='2.7'/%3E%3Cpath d='M8.5 10.7l7-3.8M8.5 13.3l7 3.8'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='ide'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M7 8a4 4 0 0 0 0 8c4.5 0 5.5-8 10-8a4 4 0 0 1 0 8C12.5 16 11.5 8 7 8z'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='upload'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M12 15.5V4M7.5 8.5 12 4l4.5 4.5M4.5 15v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='caret'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
+}
+.z1-mode-btn[data-slot='mode-code'],
+.z1-tab[data-slot='tab-code'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 5l-3 14'/%3E%3C/svg%3E");
+}
+.z1-mode-btn[data-slot='mode-blocks'],
+.z1-tab[data-slot='tab-blocks'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M4 8.5h4.2a2.3 2.3 0 1 1 4.1 0H16.5v4.2a2.3 2.3 0 1 1 0 4.1V21H4z'/%3E%3C/svg%3E");
+}
+.z1-mode-btn[data-slot='mode-python'],
+.z1-tab[data-slot='tab-python'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M12.5 7.5H7a3 3 0 0 0-3 3v2a3 3 0 0 0 3 3h1.5V14a2 2 0 0 1 2-2h3a2 2 0 0 0 2-2V6a3 3 0 0 0-3-3h-1a3 3 0 0 0-3 3v1.5'/%3E%3Cpath d='M11.5 16.5H17a3 3 0 0 0 3-3v-2a3 3 0 0 0-3-3h-1.5M8.5 15.5V18a3 3 0 0 0 3 3h1a3 3 0 0 0 3-3v-1.5'/%3E%3C/svg%3E");
+}
+.z1-tab[data-slot='tab-serial'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Crect x='3' y='4' width='18' height='16' rx='3'/%3E%3Cpath d='M7 9.5l3 2.5-3 2.5M12.5 15H17'/%3E%3C/svg%3E");
+}
+.z1-tab[data-slot='tab-pinmap'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Crect x='7' y='7' width='10' height='10' rx='2'/%3E%3Cpath d='M10 7V3.5M14 7V3.5M10 20.5V17M14 20.5V17M7 10H3.5M7 14H3.5M20.5 10H17M20.5 14H17'/%3E%3C/svg%3E");
+}
+.z1-tab[data-slot='tab-js'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M8.5 4H8a2.5 2.5 0 0 0-2.5 2.5v3A2.5 2.5 0 0 1 3 12a2.5 2.5 0 0 1 2.5 2.5v3A2.5 2.5 0 0 0 8 20h.5M15.5 4h.5a2.5 2.5 0 0 1 2.5 2.5v3A2.5 2.5 0 0 0 21 12a2.5 2.5 0 0 0-2.5 2.5v3A2.5 2.5 0 0 1 16 20h-.5'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='pot'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 12l3.6-4.6'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='light'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Ccircle cx='12' cy='12' r='4'/%3E%3Cpath d='M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='temperature'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M9.5 13.8V5.5a2.5 2.5 0 0 1 5 0v8.3a4.5 4.5 0 1 1-5 0z'/%3E%3Cpath d='M12 9v8'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='humidity'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M12 3.5s6.5 6.7 6.5 11a6.5 6.5 0 0 1-13 0c0-4.3 6.5-11 6.5-11z'/%3E%3Cpath d='M9 15a3 3 0 0 0 2.5 2.8'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='distance'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M4 6v12M8.5 9.5a4.5 4.5 0 0 1 0 5M12.5 7a8.5 8.5 0 0 1 0 10M16.5 4.5a13 13 0 0 1 0 15'/%3E%3C/svg%3E");
+}
+.z1-icon[data-icon='swap'] {
+  --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none'%3E%3Cpath d='M4 9h15M15 5l4 4-4 4M20 15H5M9 11l-4 4 4 4'/%3E%3C/svg%3E");
+}
+
+/* In a Windows contrast theme: the colours of its buttons. */
+@media (forced-colors: active) {
+  .z1-icon,
+  .z1-mode-btn::before,
+  .z1-tab::before,
+  [data-slot='examples'] > .z1-btn::before {
+    background: ButtonText;
+  }
+  .z1-mode-btn[aria-pressed='true']::before {
+    background: HighlightText;
+  }
+}

@@ -4,8 +4,8 @@ ZERO1 Smart Board - 54 Parking beeper: faster beeps when closer
 WHAT IT TEACHES
   - A measurement used as a NUMBER, not only as a yes/no: the distance
     becomes the pause between two beeps (10 ms per centimetre).
-  - int() drops the decimals, and min(max(x, low), high) keeps a value
-    inside limits (here 50 ... 1000 ms).
+  - int() drops the decimals, and two if keep the pause inside limits
+    (here 50 ... 1000 ms).
   - This is how a car parking sensor works.
 
 PARTS AND PINS
@@ -41,13 +41,16 @@ while True:
     except OSError:
         print("No echo (is the sensor plugged in?)")
         time.sleep_ms(500)
-        continue
+    else:
+        # 10 ms per centimetre, kept between 50 and 1000 ms
+        pause = int(distance * 10)     # 49.7 cm -> 497 ms
+        if pause < MIN_PAUSE:
+            pause = MIN_PAUSE
+        if pause > MAX_PAUSE:
+            pause = MAX_PAUSE
+        print(f"Distance: {distance:.1f} cm -> pause {pause} ms")
 
-    # 10 ms per centimetre (49.7 cm -> 497 ms), kept between 50 and 1000 ms
-    pause = min(max(int(distance * 10), MIN_PAUSE), MAX_PAUSE)
-    print(f"Distance: {distance:.1f} cm -> pause {pause} ms")
-
-    buzzer.on()
-    time.sleep_ms(BEEP_TIME)
-    buzzer.off()
-    time.sleep_ms(pause)
+        buzzer.on()                    # beep ...
+        time.sleep_ms(BEEP_TIME)
+        buzzer.off()
+        time.sleep_ms(pause)           # ... then wait

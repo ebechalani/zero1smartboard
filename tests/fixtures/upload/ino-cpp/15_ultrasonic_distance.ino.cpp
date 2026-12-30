@@ -11,7 +11,6 @@
     - pulseIn() measures how long a pin stays HIGH, in microseconds.
     - Sound travels 0.0343 cm per microsecond. The sound goes there AND back,
       so distance = duration * 0.0343 / 2.
-    - A function that returns a value: float readDistanceCm().
 
   PARTS AND PINS
     - Ultrasonic TRIG .... D3  (external "ULTRASONIC" header; make sure it is plugged in)
@@ -32,29 +31,11 @@
 const int TRIG_PIN = 3;
 const int ECHO_PIN = 2;
 
-// Measures the distance once and returns it in centimetres (0 = no echo)
-#line 34 "15_ultrasonic_distance.ino"
-float readDistanceCm();
-#line 49 "15_ultrasonic_distance.ino"
+#line 32 "15_ultrasonic_distance.ino"
 void setup();
-#line 55 "15_ultrasonic_distance.ino"
+#line 38 "15_ultrasonic_distance.ino"
 void loop();
-#line 34 "15_ultrasonic_distance.ino"
-float readDistanceCm() {
-  // 1. Send a clean 10 us pulse on TRIG
-  digitalWrite(TRIG_PIN, LOW);
-  delayMicroseconds(2);
-  digitalWrite(TRIG_PIN, HIGH);
-  delayMicroseconds(10);
-  digitalWrite(TRIG_PIN, LOW);
-
-  // 2. Measure how long ECHO stays HIGH (give up after 30 ms = about 5 m)
-  long duration = pulseIn(ECHO_PIN, HIGH, 30000);   // microseconds
-
-  // 3. Convert the time into a distance
-  return duration * 0.0343 / 2;
-}
-
+#line 32 "15_ultrasonic_distance.ino"
 void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
@@ -62,9 +43,21 @@ void setup() {
 }
 
 void loop() {
-  float distance = readDistanceCm();
+  // 1. Send a short pulse on TRIG: HIGH for 10 microseconds
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
 
-  if (distance <= 0) {
+  // 2. Measure how long ECHO stays HIGH, in microseconds (0 = no echo after 30 ms)
+  long duration = pulseIn(ECHO_PIN, HIGH, 30000);
+
+  // 3. Turn the time into a distance in centimetres
+  float distance = duration * 0.0343 / 2;
+
+  // 4. Print the result
+  if (duration == 0) {
     Serial.println("No echo (is the sensor plugged in?)");
   } else {
     Serial.print("Distance: ");

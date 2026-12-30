@@ -47,14 +47,14 @@ export const PYTHON_LESSON_EXAMPLES: PythonExample[] = [
     id: '02_traffic_lights',
     title: 'Traffic lights',
     group: 'Outputs',
-    description: 'Red and green LEDs alternate every 2 s with the built-in L LED; introduces def with parameters and for _ in range(3).',
+    description: 'Red and green LEDs alternate every 2 s with the built-in L LED, then green blinks 3 times with for _ in range(3).',
     python: trafficLights,
   },
   {
     id: '03_buzzer_melody',
     title: 'Buzzer melody',
     group: 'Outputs',
-    description: 'Plays "Frere Jacques" on the buzzer (D8) with Buzzer().tone() and two lists: the notes and their durations.',
+    description: 'Plays "Frere Jacques" on the buzzer (D8) note by note: buzzer.tone(), then time.sleep_ms().',
     python: buzzerMelody,
   },
   {
@@ -68,7 +68,7 @@ export const PYTHON_LESSON_EXAMPLES: PythonExample[] = [
     id: '07_dc_motor',
     title: 'DC motor on / off',
     group: 'Outputs',
-    description: 'The motor (A0) runs 2 s and stops 2 s using time.ticks_ms() while the L LED keeps blinking.',
+    description: 'The motor (A0) runs 2 s and stops 2 s; the L LED is on while it runs.',
     python: dcMotor,
   },
 
@@ -77,7 +77,7 @@ export const PYTHON_LESSON_EXAMPLES: PythonExample[] = [
     id: '11_button_toggle',
     title: 'Button toggle (debounce)',
     group: 'Inputs',
-    description: 'Each press of Button 1 toggles the red LED; edge detection with debouncing and time.ticks_diff().',
+    description: 'Each press of Button 1 switches the red LED on or off; the program waits for the release (debounce).',
     python: buttonToggle,
   },
   {
@@ -91,7 +91,7 @@ export const PYTHON_LESSON_EXAMPLES: PythonExample[] = [
     id: '16_serial_echo',
     title: 'Serial echo and commands',
     group: 'Inputs',
-    description: 'Reads lines typed in the Serial Monitor with input() and switches the red LED with "on" / "off"; a number blinks it.',
+    description: 'Reads lines typed in the Serial Monitor with input() and switches the red LED with "on" / "off".',
     python: serialEcho,
   },
 
@@ -100,7 +100,7 @@ export const PYTHON_LESSON_EXAMPLES: PythonExample[] = [
     id: '20_lcd_hello',
     title: 'LCD hello',
     group: 'Display',
-    description: 'Shows "Hello, ZERO1!" and a seconds counter on the I2C LCD (0x27) with LCD().putstr() and time.ticks_ms().',
+    description: 'Shows "Hello, ZERO1!" and a seconds counter on the I2C LCD (0x27) with LCD().putstr() and an f-string.',
     python: lcdHello,
   },
   {
@@ -123,7 +123,7 @@ export const PYTHON_LESSON_EXAMPLES: PythonExample[] = [
     id: '32_reaction_game',
     title: 'Reaction game',
     group: 'Projects',
-    description: 'Countdown on the 7-segment, random wait, then measure how fast you press Button 2; score on the Serial Monitor.',
+    description: 'Countdown on the 7-segment, random wait, then the Serial Monitor shows how fast you press Button 2.',
     python: reactionGame,
   },
   {

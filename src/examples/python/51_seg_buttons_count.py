@@ -36,23 +36,19 @@ button_1 = Pin(BUTTON_1, Pin.IN)
 button_2 = Pin(BUTTON_2, Pin.IN)
 display = SevenSegment()
 
-
-def show_digit(digit):
-    """Shows one digit (0 to 9) for a second and prints it."""
-    display.show(digit)
-    print(digit)
-    time.sleep(1)
-
-
-display.clear()                # blank display
-
 while True:
-    if button_1.value():
-        for n in range(1, 5):          # 1, 2, 3, 4
-            show_digit(n)
-        display.clear()                # blank again
+    display.clear()                    # blank while we wait for a button
 
-    if button_2.value():
-        for n in range(7, 0, -1):      # 7, 6, 5, 4, 3, 2, 1
-            show_digit(n)
-        display.clear()                # blank again
+    if button_1.value() == 1:
+        for n in range(1, 5):          # count up: 1, 2, 3, 4
+            display.show(n)
+            print(n)
+            time.sleep(1)
+
+    if button_2.value() == 1:
+        for n in range(7, 0, -1):      # count down: 7, 6, 5, 4, 3, 2, 1
+            display.show(n)
+            print(n)
+            time.sleep(1)
+
+    time.sleep_ms(10)                  # a short rest: 100 checks per second is plenty

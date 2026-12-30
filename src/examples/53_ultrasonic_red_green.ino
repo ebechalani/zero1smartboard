@@ -4,7 +4,7 @@
   WHAT IT TEACHES
     - A sensor measurement compared with a threshold drives two outputs:
       red = danger (too close), green = the way is free.
-    - The same readDistanceCm() function as in sketch 52, reused as is.
+    - The distance is measured with the same lines as in sketch 52.
     - Reading a sensor, deciding, acting: the pattern of every robot.
 
   PARTS AND PINS
@@ -31,16 +31,6 @@ const int LED_RED = A1;
 const int LED_GREEN = A2;
 const int LIMIT_CM = 10;
 
-float readDistanceCm() {
-  digitalWrite(TRIG_PIN, LOW);
-  delayMicroseconds(2);
-  digitalWrite(TRIG_PIN, HIGH);
-  delayMicroseconds(10);
-  digitalWrite(TRIG_PIN, LOW);
-  long duration = pulseIn(ECHO_PIN, HIGH, 30000);
-  return duration * 0.0343 / 2;
-}
-
 void setup() {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
@@ -50,7 +40,15 @@ void setup() {
 }
 
 void loop() {
-  float distance = readDistanceCm();
+  // Send a 10 microsecond pulse on TRIG, then time the echo
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+  long duration = pulseIn(ECHO_PIN, HIGH, 30000);   // microseconds (0 = no echo)
+  float distance = duration * 0.0343 / 2;           // centimetres
+
   Serial.print("Distance: ");
   Serial.print(distance, 1);
   Serial.print(" cm");

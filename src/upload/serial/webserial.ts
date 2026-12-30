@@ -38,6 +38,9 @@ export interface WebSerialPortLike {
 export interface WebSerialLike {
   requestPort(options?: { filters?: { usbVendorId?: number; usbProductId?: number }[] }): Promise<WebSerialPortLike>;
   getPorts(): Promise<WebSerialPortLike[]>;
+  /** 'connect': a port this page may use was plugged in (the event bubbles up from the port). */
+  addEventListener?(type: 'connect', listener: () => void): void;
+  removeEventListener?(type: 'connect', listener: () => void): void;
 }
 
 /** USB IDs of UNO-compatible boards. Used as chooser filters (the user can still see only these). */
@@ -89,7 +92,8 @@ export function mapOpenError(e: unknown): UploadError {
   const name = (e as { name?: string })?.name;
   const msg = (e as Error)?.message ?? String(e);
   if (name === 'InvalidStateError') {
-    return new UploadError('PORT', 'The port is already open in this page — close the serial monitor first.', { name }, { cause: e });
+    // Only after a close() that never ended (a driver that hangs): this page closes a port before it opens it again.
+    return new UploadError('PORT', 'This page is still holding the board\'s port. Pull the USB cable out, plug it in again, then try again.', { name }, { cause: e });
   }
   if (name === 'NetworkError') {
     // Chrome: "Failed to open serial port." — another program (or tab) holds the port.
@@ -104,8 +108,16 @@ export function mapOpenError(e: unknown): UploadError {
   return new UploadError('PORT', `Could not open the board's port: ${msg}`, { name }, { cause: e });
 }
 
+/**
+ * Per port, an open() that was given up while the browser was still at it: ends once that is over and
+ * the port closed again. The browser refuses another open() until then.
+ */
+const lateOpens = new WeakMap<WebSerialPortLike, Promise<unknown>>();
+
 /** UploadPort over a Web Serial SerialPort. Owns the port while open. */
 export class WebSerialUploadPort implements UploadPort {
+  /** Called when the browser reports a framing or parity error: something came in, mostly at the wrong speed. */
+  onUnreadable: (() => void) | null = null;
   private queue: Uint8Array[] = [];
   private waiter: (() => void) | null = null;
   private reader: ReadableStreamDefaultReader<Uint8Array> | null = null;
@@ -125,12 +137,19 @@ export class WebSerialUploadPort implements UploadPort {
   /**
    * Open the port. A port that never answers the open (an absent Bluetooth device picked from
    * "Show every serial port…") is given up after OPEN_TIMEOUT_MS, or at once on `signal`; if it
-   * opens later it is closed again, so it does not stay held by the page.
+   * opens later it is closed again, so it does not stay held by the page, and the next open() waits
+   * for that.
    */
   async open(baud: number, signal?: AbortSignal): Promise<void> {
     if (signal?.aborted) throw new UploadError('ABORTED', 'Upload cancelled.');
-    const opening = this.port.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: 'none', flowControl: 'none', bufferSize: 4096 });
+    const { port } = this;
     let gaveUp = false;
+    /** True once the port is open; false when it was given up before its turn. */
+    const opening = Promise.resolve(lateOpens.get(port)).then(async () => {
+      if (gaveUp) return false;
+      await port.open({ baudRate: baud, dataBits: 8, stopBits: 1, parity: 'none', flowControl: 'none', bufferSize: 4096 });
+      return true;
+    });
     let timer: ReturnType<typeof setTimeout> | undefined;
     let onAbort: (() => void) | undefined;
     const giveUp = new Promise<never>((_, reject) => {
@@ -143,7 +162,7 @@ export class WebSerialUploadPort implements UploadPort {
     } catch (e) {
       if (e instanceof UploadError) {
         gaveUp = true;
-        opening.then(() => this.port.close().catch(() => undefined), () => undefined);
+        lateOpens.set(port, opening.then((opened) => (opened ? port.close() : undefined)).catch(() => undefined));
         throw e;
       }
       throw mapOpenError(e);
@@ -176,8 +195,9 @@ export class WebSerialUploadPort implements UploadPort {
         }
       } catch (e) {
         const name = (e as { name?: string })?.name;
-        const nonFatal = name === 'BreakError' || name === 'FramingError' || name === 'ParityError' || name === 'BufferOverrunError';
-        if (!nonFatal) this.fatal = e;
+        const unreadable = name === 'FramingError' || name === 'ParityError';
+        if (unreadable) this.onUnreadable?.();
+        else if (name !== 'BreakError' && name !== 'BufferOverrunError') this.fatal = e;
       } finally {
         try {
           reader.releaseLock();

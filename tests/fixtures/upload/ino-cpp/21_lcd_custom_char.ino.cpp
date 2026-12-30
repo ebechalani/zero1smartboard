@@ -22,7 +22,7 @@
       500 ms, then big for 500 ms, and so on.
 
   TRY THIS
-    - Draw a smiley: change the bits of heartBig.
+    - Draw a smiley: change the bits of bigHeart.
     - Show the humidity on the second row instead of the text.
 */
 
@@ -31,16 +31,13 @@
 #include <DHT.h>
 
 const int DHT_PIN = 5;
-const int HEART_SMALL = 0;   // slot numbers of our custom characters (0..7)
-const int HEART_BIG = 1;
 const int DEGREE = 223;      // code of the degree symbol in the LCD font
-const int HEART_COL = 2;     // column where the heart is drawn on row 1
 
 LiquidCrystal_I2C lcd(0x27, 16, 2);
 DHT dht(DHT_PIN, DHT22);
 
 // A custom character is 8 rows of 5 pixels: 1 = pixel on, 0 = pixel off
-byte heartSmall[8] = {
+byte smallHeart[8] = {
   B00000,
   B00000,
   B01010,
@@ -51,7 +48,7 @@ byte heartSmall[8] = {
   B00000
 };
 
-byte heartBig[8] = {
+byte bigHeart[8] = {
   B00000,
   B01010,
   B11111,
@@ -62,57 +59,42 @@ byte heartBig[8] = {
   B00000
 };
 
-#line 63 "21_lcd_custom_char.ino"
+#line 60 "21_lcd_custom_char.ino"
 void setup();
-#line 77 "21_lcd_custom_char.ino"
-void showTemperature();
-#line 92 "21_lcd_custom_char.ino"
-void drawHeart(int which);
-#line 97 "21_lcd_custom_char.ino"
+#line 71 "21_lcd_custom_char.ino"
 void loop();
-#line 63 "21_lcd_custom_char.ino"
+#line 60 "21_lcd_custom_char.ino"
 void setup() {
   lcd.init();
   lcd.backlight();
-  lcd.createChar(HEART_SMALL, heartSmall);   // store our drawings in the LCD
-  lcd.createChar(HEART_BIG, heartBig);
+  lcd.createChar(1, smallHeart);   // store our drawings in the LCD: number 1 ...
+  lcd.createChar(2, bigHeart);     // ... and number 2
   dht.begin();
 
   lcd.setCursor(0, 1);
-  lcd.print("I ");
-  lcd.write((byte)HEART_BIG);   // write() shows custom character number 1
-  lcd.print(" ZERO1");
-}
-
-// Draws the temperature on the first row, for example "Temp: 24.0<deg>C"
-void showTemperature() {
-  float t = dht.readTemperature();
-
-  lcd.setCursor(0, 0);
-  lcd.print("Temp: ");
-  if (isnan(t)) {
-    lcd.print("--.-");   // the sensor did not answer
-  } else {
-    lcd.print(t, 1);     // one digit after the point
-  }
-  lcd.write(DEGREE);     // the degree symbol
-  lcd.print("C  ");      // the spaces erase leftovers of a longer number
-}
-
-// Draws one heart (HEART_SMALL or HEART_BIG) on the second row
-void drawHeart(int which) {
-  lcd.setCursor(HEART_COL, 1);
-  lcd.write((byte)which);
+  lcd.print("I   ZERO1");          // the heart goes in the gap (column 2)
 }
 
 void loop() {
-  showTemperature();
+  // Row 1: the temperature, for example "Temp: 24.0<deg>C"
+  float temperature = dht.readTemperature();
+  lcd.setCursor(0, 0);
+  lcd.print("Temp: ");
+  if (isnan(temperature)) {
+    lcd.print("--.-");             // the sensor did not answer
+  } else {
+    lcd.print(temperature, 1);     // one digit after the point
+  }
+  lcd.write(DEGREE);               // the degree symbol
+  lcd.print("C  ");                // the spaces erase leftovers of a longer number
 
-  // Two heartbeats take 2 s; then the temperature is refreshed
+  // Row 2: two heartbeats (2 s), then the temperature is read again
   for (int i = 0; i < 2; i++) {
-    drawHeart(HEART_SMALL);
+    lcd.setCursor(2, 1);
+    lcd.write(1);                  // the small heart
     delay(500);
-    drawHeart(HEART_BIG);
+    lcd.setCursor(2, 1);
+    lcd.write(2);                  // the big heart
     delay(500);
   }
 }

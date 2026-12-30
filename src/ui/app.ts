@@ -20,7 +20,7 @@ import { findExample, type Example } from '../examples';
 import type { Clock, ConsoleMessage, Diagnostic, ExecutorStatus, TranspileResult } from '../types';
 import { codeFromHash, createEditor, type Editor } from './editor';
 import { APP_MODES, blocksFromHash, isAppMode, loadMode, saveMode, type AppMode } from './blocks-panel';
-import { SKETCH_SERIAL_WORDS, createSerialMonitor, detectBaud, type SerialMonitor } from './serial-monitor';
+import { SKETCH_SERIAL_WORDS, createSerialMonitor, detectBaud, usesSerial, type SerialMonitor } from './serial-monitor';
 import { createPinMap, type PinMap } from './pinmap';
 import { createConsolePanel, type ConsolePanel } from './console-panel';
 import { createControls, type Controls } from './controls';
@@ -38,7 +38,7 @@ import { STUDENT_ERROR_TEXT } from '../classroom/errors';
 import { currentStudentName } from '../classroom/session-store';
 import { classFromHash, pythonFromHash } from '../share-link';
 import { placeholderErrorCount } from '../sketch/placeholder';
-import { installUploadButton, type InstalledUploadButton, type UploadPayload } from '../upload';
+import { BoardPorts, BoardSerial, installUploadButton, type InstalledUploadButton, type UploadMonitor, type UploadPayload } from '../upload';
 import { CodeMode } from './modes/code-mode';
 import { BlocksMode } from './modes/blocks-mode';
 import { PythonMode } from './modes/python-mode';
@@ -143,6 +143,8 @@ export function mountApp(root: HTMLElement, board: Zero1Board, clock: Clock): Ap
 export class App {
   private readonly boardView: BoardViewWithRx;
   private readonly serialMonitor: SerialMonitor;
+  /** The Serial Monitor's line to the real board; null in the teacher's review frame. */
+  private readonly boardSerial: BoardSerial | null;
   private readonly pinMap: PinMap;
   private readonly consolePanel: ConsolePanel;
   private readonly controls: Controls;
@@ -287,12 +289,20 @@ export class App {
     // The link's mode is remembered like a switch: a reload stays in it (z1.mode).
     if (!review && modeLink) saveMode(modeLink.kind);
 
-    this.boardView = createBoardView(this.slot('board'), board);
+    this.boardView = createBoardView(this.slot('board'), board, { persist: !review });
 
+    // The real board: one list of ports and one owner of the port at a time for Upload and the Serial Monitor.
+    const ports = review ? undefined : new BoardPorts();
+    this.boardSerial = ports ? new BoardSerial({ ports }) : null;
     this.serialMonitor = createSerialMonitor(this.panels.get('serial')!, {
       onSend: (text) => {
         board.serial.inject(text);
         this.boardView.pulseRx?.();
+      },
+      board: this.boardSerial,
+      programBaud: () => detectBaud(this.currentSketch()),
+      onBoardText: () => {
+        if (this.activeTab !== 'serial') this.markSerialTab();
       },
     });
     board.serial.onTx((text) => {
@@ -328,6 +338,8 @@ export class App {
       getSketch: () => this.uploadPayload(),
       onConsole: (msg) => this.consolePanel.push(msg),
       toast: (text) => this.toast(text),
+      ports,
+      monitor: this.boardSerial ? this.uploadMonitor(this.boardSerial) : undefined,
     });
     this.handinDialog =
       !review && isClassroomConfigured()
@@ -343,7 +355,7 @@ export class App {
 
     this.settingsMenu = createMenu(
       this.slot('settings'),
-      { icon: '⚙', label: 'Settings', ariaLabel: 'Open the settings menu', title: 'Settings: reset the board, board settings, about', listLabel: 'Settings', compact: true },
+      { icon: '⚙', iconName: 'settings', label: 'Settings', ariaLabel: 'Open the settings menu', title: 'Settings: reset the board, board settings, about', listLabel: 'Settings', compact: true },
       [
         {
           items: [
@@ -356,7 +368,7 @@ export class App {
     );
     this.shareMenu = createMenu(
       this.slot('share'),
-      { icon: '🔗', label: 'Share', ariaLabel: 'Open the share menu', title: this.handinDialog ? SHARE_TITLE_CLASS : SHARE_TITLE, listLabel: 'Share your work', compact: true },
+      { icon: '🔗', iconName: 'share', label: 'Share', ariaLabel: 'Open the share menu', title: this.handinDialog ? SHARE_TITLE_CLASS : SHARE_TITLE, listLabel: 'Share your work', compact: true },
       this.shareItems(),
     );
 
@@ -537,6 +549,8 @@ export class App {
     const finishing = prepared.endsAfterSetup ? { executor, since: null, finishedAt: null } : null;
     this.finishing = finishing;
     this.printHint = mode.runWords.printHint ?? null;
+    // Run is the simulation: the Serial Monitor shows it, unless the student is reading the real board there.
+    if (prepared.usesInput || !this.readingBoard()) this.serialMonitor.showSource('simulation');
     this.setRunning(true);
     this.setStatus('running', 'Running · 0 ms');
     this.consolePanel.setStatus('Running');
@@ -639,7 +653,9 @@ export class App {
   /** "▶ Run" while idle, "■ Stop" while a sketch runs: one button, the mode's words. */
   private updateRunLabel(): void {
     const words = this.mode.words;
-    this.runButton.querySelector('[data-role="icon"]')!.textContent = this.running ? '■' : '▶';
+    const icon = this.runButton.querySelector<HTMLElement>('[data-role="icon"]')!;
+    icon.textContent = this.running ? '■' : '▶';
+    icon.dataset.icon = this.running ? 'stop' : 'run';
     this.runButton.querySelector('[data-role="label"]')!.textContent = this.running ? 'Stop' : 'Run';
     this.runButton.setAttribute('aria-label', this.running ? words.stop : words.run);
     this.runButton.title = this.running ? 'Stop (Esc)' : 'Run (Ctrl+Enter)';
@@ -1011,13 +1027,14 @@ export class App {
   /** The Share button reads "Share · Ali Khoury" while a name is remembered, "Share" otherwise. */
   private setHandinName(studentName: string): void {
     const button = this.shareMenu.trigger;
-    let name = button.querySelector<HTMLElement>('.z1-handin-name');
-    if (!name) {
-      name = document.createElement('span');
+    // No empty element without a name: the header's style rules look for it.
+    button.querySelector('.z1-handin-name')?.remove();
+    if (studentName) {
+      const name = document.createElement('span');
       name.className = 'z1-handin-name';
+      name.textContent = ` · ${studentName}`;
       button.querySelector('.z1-btn-label')!.after(name);
     }
-    name.textContent = studentName ? ` · ${studentName}` : '';
     button.setAttribute('aria-label', studentName ? `Open the share menu (hand in as ${studentName})` : 'Open the share menu');
     button.title = studentName ? `Share: copy the link, download an .ino file or hand in as ${studentName}` : SHARE_TITLE_CLASS;
   }
@@ -1047,10 +1064,42 @@ export class App {
       kind: work.kind,
       note: mode.mirror?.uploadNote,
       successNote: mode.mirror?.uploadDone,
+      prints: usesSerial(work.sketch),
       mapLine: work.mapLine,
       source: work.mapLine ? mode.lineSource : undefined,
       sketchError: work.sketchError,
     };
+  }
+
+  /** The student is looking at what the real board sends (or is about to send). */
+  private readingBoard(): boolean {
+    const state = this.boardSerial?.state;
+    return this.activeTab === 'serial' && this.serialMonitor.source() === 'board' && (state === 'connected' || state === 'connecting');
+  }
+
+  /**
+   * An upload and the Serial Monitor share the board's port: the monitor lets go of it before the
+   * upload and, when the new sketch prints, turns to the real board afterwards (docs/UPLOAD.md §7).
+   */
+  private uploadMonitor(line: BoardSerial): UploadMonitor {
+    return {
+      lend: () => line.lend(),
+      takeBack: (port, payload) => {
+        const prints = port !== null && payload.prints === true;
+        if (prints) this.serialMonitor.showSource('board'); // first: a visible monitor connects at once
+        line.takeBack(port && { port, baud: prints ? detectBaud(payload.code) : null });
+      },
+      open: () => {
+        this.serialMonitor.showSource('board');
+        this.selectTab('serial');
+      },
+    };
+  }
+
+  /** The current program as a sketch ('' while it has none). */
+  private currentSketch(): string {
+    const work = this.mode.exportWork();
+    return work && !('error' in work) ? work.sketch : '';
   }
 
   /** Tabs that exist in the current mode (the Blocks and Python tabs only in their own mode). */
@@ -1073,6 +1122,7 @@ export class App {
       button.tabIndex = selected ? 0 : -1;
       this.panels.get(tab.id)!.hidden = !selected;
     }
+    this.serialMonitor.setVisible(id === 'serial');
     if (id === this.mode.firstTab) {
       this.mode.resize?.(); // Blocks: the workspace was hidden, let Blockly measure its container again
     }
@@ -1094,13 +1144,18 @@ export class App {
    * hint with a link to the tab (§7.9).
    */
   private showSerialActivity(): void {
-    const tab = this.tabButtons.get('serial')!;
-    tab.classList.add('has-activity');
-    tab.setAttribute('aria-label', SERIAL_NEW_OUTPUT);
+    this.markSerialTab();
     const hint = this.printHint;
     if (!hint || !this.running) return;
     this.printHint = null;
     this.consolePanel.push({ level: 'info', text: hint.text }, { label: hint.action, onSelect: () => this.selectTab('serial') });
+  }
+
+  /** The dot on the hidden Serial Monitor tab: new output (of the simulation or the real board). */
+  private markSerialTab(): void {
+    const tab = this.tabButtons.get('serial')!;
+    tab.classList.add('has-activity');
+    tab.setAttribute('aria-label', SERIAL_NEW_OUTPUT);
   }
 
   private onTabKeyDown(e: KeyboardEvent, id: TabId): void {
@@ -1264,6 +1319,8 @@ export class App {
     if (this.reviewListener) window.removeEventListener('message', this.reviewListener);
     void this.stopExecutor();
     this.uploadButton.dispose();
+    this.serialMonitor.destroy();
+    this.boardSerial?.dispose();
     this.audio.dispose();
     this.boardView.destroy();
     this.examplesMenu.destroy();
@@ -1313,14 +1370,14 @@ export class App {
           </div>
           <div class="z1-mode" role="group" aria-label="Programming mode" data-slot="modes"></div>
           <nav class="z1-toolbar" aria-label="Sketch actions">
-            <button type="button" class="z1-btn" data-slot="new" aria-label="Start a new blank sketch" title="New blank sketch"><span aria-hidden="true">＋</span> New</button>
-            <button type="button" class="z1-btn" data-slot="load" aria-label="Load a program saved as a file" title="Load a saved file (.ino sketch, .py program or .json blocks)"><span aria-hidden="true">📂</span> Load</button>
+            <button type="button" class="z1-btn" data-slot="new" aria-label="Start a new blank sketch" title="New blank sketch"><span class="z1-icon" data-icon="new" aria-hidden="true">＋</span> New</button>
+            <button type="button" class="z1-btn" data-slot="load" aria-label="Load a program saved as a file" title="Load a saved file (.ino sketch, .py program or .json blocks)"><span class="z1-icon" data-icon="load" aria-hidden="true">📂</span> Load</button>
             <div data-slot="examples"></div>
-            <button type="button" class="z1-btn z1-btn-run" data-slot="run" aria-label="Run the sketch (Ctrl+Enter)" title="Run (Ctrl+Enter)"><span aria-hidden="true" data-role="icon">▶</span> <span data-role="label">Run</span></button>
+            <button type="button" class="z1-btn z1-btn-run" data-slot="run" aria-label="Run the sketch (Ctrl+Enter)" title="Run (Ctrl+Enter)"><span class="z1-icon" data-icon="run" aria-hidden="true" data-role="icon">▶</span> <span data-role="label">Run</span></button>
             <div data-slot="settings"></div>
             <div data-slot="share"></div>
-            <button type="button" class="z1-btn" data-slot="ide" aria-label="Open this sketch in the Arduino IDE" title="Open in the Arduino IDE"><span aria-hidden="true">∞</span> <span class="z1-btn-label">Arduino IDE</span></button>
-            <button type="button" class="z1-btn z1-btn-upload" data-slot="upload" aria-label="Upload this sketch to the ZERO1 board" title="Compile in the browser and upload to the board over USB" hidden><span aria-hidden="true">⬆</span> <span class="z1-btn-label">Upload<span class="z1-btn-label-more"> to board</span></span></button>
+            <button type="button" class="z1-btn" data-slot="ide" aria-label="Open this sketch in the Arduino IDE" title="Open in the Arduino IDE"><span class="z1-icon" data-icon="ide" aria-hidden="true">∞</span> <span class="z1-btn-label">Arduino IDE</span></button>
+            <button type="button" class="z1-btn z1-btn-upload" data-slot="upload" aria-label="Upload this sketch to the ZERO1 board" title="Compile in the browser and upload to the board over USB" hidden><span class="z1-icon" data-icon="upload" aria-hidden="true">⬆</span> <span class="z1-btn-label">Upload<span class="z1-btn-label-more"> to board</span></span></button>
           </nav>
           <div class="z1-run-status" data-slot="status" data-status="idle" role="status" aria-live="polite">
             <span class="z1-run-dot" aria-hidden="true"></span>

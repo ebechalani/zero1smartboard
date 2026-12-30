@@ -11,7 +11,10 @@ import { LIMITS } from '../src/classroom/model';
 const EMPTY = { apiKey: '', authDomain: '', projectId: '', appId: '' };
 const FULL = { apiKey: 'k', authDomain: 'p.firebaseapp.com', projectId: 'p', appId: 'a', storageBucket: 'ignored' };
 
-/** src/classroom/firebase.ts loaded against a mocked src/firebase-config.ts. */
+/**
+ * src/classroom/firebase.ts loaded against a mocked src/firebase-config.ts. Never undone (every load here goes
+ * through this): a doUnmock still waiting can overtake the next doMock.
+ */
 async function withConfig(config: Record<string, string>) {
   vi.resetModules();
   vi.doMock('../src/firebase-config', () => ({ FIREBASE_CONFIG: config, APP_CHECK_SITE_KEY: '', CLASSROOM_DEFAULTS: { keepWeeks: 10 } }));
@@ -20,7 +23,6 @@ async function withConfig(config: Record<string, string>) {
 
 afterEach(() => {
   vi.unstubAllEnvs();
-  vi.doUnmock('../src/firebase-config');
   vi.resetModules();
 });
 

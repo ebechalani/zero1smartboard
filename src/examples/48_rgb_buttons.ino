@@ -28,11 +28,6 @@ const int RGB_PIN = 9;
 
 Adafruit_NeoPixel pixels(1, RGB_PIN, NEO_GRB + NEO_KHZ800);
 
-void showColor(int red, int green, int blue) {
-  pixels.setPixelColor(0, pixels.Color(red, green, blue));
-  pixels.show();
-}
-
 void setup() {
   pinMode(BUTTON_A, INPUT);
   pinMode(BUTTON_B, INPUT);
@@ -41,12 +36,16 @@ void setup() {
 }
 
 void loop() {
+  // Choose the colour ...
   if (digitalRead(BUTTON_A) == HIGH) {
-    showColor(255, 0, 0);          // red
+    pixels.setPixelColor(0, pixels.Color(255, 0, 0));   // Button 1: red
   } else if (digitalRead(BUTTON_B) == HIGH) {
-    showColor(0, 255, 0);          // green
+    pixels.setPixelColor(0, pixels.Color(0, 255, 0));   // Button 2: green
   } else {
-    showColor(0, 0, 0);            // off
+    pixels.setPixelColor(0, pixels.Color(0, 0, 0));     // no button: off
   }
+
+  // ... and send it to the LED
+  pixels.show();
   delay(20);
 }
