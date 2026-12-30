@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { Board } from '../src/runtime/board';
 import { VirtualClock } from '../src/runtime/clock';
 import { createCoreApi } from '../src/runtime/core';
+import { RgbPeripheral } from '../src/peripherals/rgb';
 import { UltrasonicPeripheral } from '../src/peripherals/ultrasonic';
 import { Z1, type BoardEvent, type ConsoleMessage, type RuntimeContext } from '../src/types';
 
@@ -100,23 +101,55 @@ describe('core API', () => {
   });
 
   it('a loop that waits the same short time again and again keeps its speed on a page that wakes it late', async () => {
-    for (const [ms, late] of [[15, 9], [15, 40], [1, 4], [30, 16]] as const) {
-      const { api, clock } = make(new LateClock());
-      clock.late = late;
-      for (let i = 0; i < 200; i++) await api.delay!(ms);
-      expect(clock.now(), `200 x delay(${ms}), ${late} ms late`).toBeGreaterThanOrEqual(200 * ms);
-      expect(clock.now(), `200 x delay(${ms}), ${late} ms late`).toBeLessThanOrEqual(200 * ms + late + 1);
+    const steps: [string, (api: Api, i: number, board: Board) => void][] = [
+      ['nothing', () => {}],
+      ['a fade', (api, i) => void api.analogWrite!(11, 1 + i)],
+      ['a rainbow', (_, i, board) => board.pixelsWrite(Z1.RGB, [((255 - i) << 16) | ((1 + i) << 8)])],
+      ['a siren', (api, i) => void api.tone!(8, 400 + i)],
+      ['a radar', (api) => [1, 0].forEach((level) => api.digitalWrite!(Z1.US_TRIG, level))], // a whole pulse in each step
+    ];
+    for (const [what, step] of steps) {
+      for (const [ms, late] of [[15, 9], [15, 40], [2, 4], [30, 16]] as const) {
+        const { api, board, clock } = make(new LateClock());
+        board.addPeripheral(new RgbPeripheral(Z1.RGB));
+        clock.late = late;
+        for (let i = 0; i < 200; i++) {
+          step(api, i, board);
+          await api.delay!(ms);
+        }
+        expect(clock.now(), `${what}, 200 x delay(${ms}), ${late} ms late`).toBeGreaterThanOrEqual(200 * ms);
+        expect(clock.now(), `${what}, 200 x delay(${ms}), ${late} ms late`).toBeLessThanOrEqual(200 * ms + late);
+      }
     }
   });
 
-  it('every other delay has its full length: a pulse, a beep, a debounce', async () => {
-    const { api, clock } = make(new LateClock());
+  it('every other delay has its full length', async () => {
+    const { api, board, clock } = make(new LateClock());
+    board.addPeripheral(new RgbPeripheral(Z1.RGB));
     clock.late = 16;
-    for (const ms of [10, 2, 20, 50, 50, 30, 100, 31, 31, 1]) {
+    const full = async (ms: number, what: string): Promise<void> => {
       const [start, millis] = [clock.now(), api.millis!() as number];
       await api.delay!(ms);
-      expect(clock.now() - start, `delay(${ms})`).toBe(ms + 16);
-      expect((api.millis!() as number) - millis, `delay(${ms})`).toBeGreaterThanOrEqual(ms);
+      expect(clock.now() - start, `delay(${ms}), ${what}`).toBe(ms + 16);
+      expect((api.millis!() as number) - millis, `delay(${ms}), ${what}`).toBeGreaterThanOrEqual(ms);
+    };
+    for (const ms of [10, 2, 20, 50, 50, 30, 100, 31, 31, 1, 1, 1]) await full(ms, 'another time than the last one, a long one, or delay(1)');
+    for (let i = 1; i <= 8; i++) {
+      api.digitalWrite!(15, i % 2);
+      await full(10, 'a flash with digitalWrite()');
+    }
+    for (let i = 1; i <= 8; i++) {
+      api.analogWrite!(11, i % 2 ? 90 : 0);
+      await full(10, 'a flash with analogWrite()');
+    }
+    for (let i = 1; i <= 8; i++) {
+      if (i % 2) api.tone!(8, 440);
+      else api.noTone!(8);
+      await full(10, 'a beep');
+    }
+    for (const color of [0xff0000, 0, 0xffffff, 0, 0xff0000, 0x0000ff, 0xff0000]) {
+      board.pixelsWrite(Z1.RGB, [color]);
+      await full(10, 'a flash of the RGB LED, or red to blue');
     }
   });
 
@@ -128,7 +161,7 @@ describe('core API', () => {
         api.pinMode!(Z1.US_TRIG, 1);
         clock.late = late;
         for (let i = 0; i < 20; i++) {
-          await api.delay!(pulse); // as long as the pulse: a step like it, so the pulse is cut
+          await api.delay!(pulse); // as long as the pulse
           api.digitalWrite!(Z1.US_TRIG, 1);
           await api.delay!(pulse);
           api.digitalWrite!(Z1.US_TRIG, 0);

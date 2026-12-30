@@ -3,7 +3,7 @@
  * constant a sketch can use without including a library, from `pinMode()`
  * to `map()` and `random()`. `createCoreApi(ctx)` builds one set per sketch run.
  */
-import type { IBoard, PinMode, RuntimeContext } from '../types';
+import { PERIPHERAL_IDS, type IBoard, type PinMode, type RgbPeripheral, type RuntimeContext } from '../types';
 import { assertPin, pinName } from './board';
 import { __ftoi, __idiv, __u16, __u32, __u8, toNumber } from './helpers';
 import { SketchAbort, SketchError } from './values';
@@ -60,16 +60,15 @@ const DEFAULT_PULSEIN_TIMEOUT_US = 1_000_000;
 /**
  * The longest delay() that can be a step of a loop: a servo sweep, a fade, a check of the buttons. The
  * browser wakes the sketch only after it has drawn its frame, a few milliseconds late, and on a slow
- * computer a servo swept at half its speed. So a loop that waits the same short time again and again
- * makes up for it: the sketch's own time, which millis() tells, goes on from the end of each step, and
- * the next steps are cut until it has caught up with the clock. Every other delay() has its full length:
- * a beep, a pulse, a debounce, and the 2 seconds between two readings of the DHT22.
+ * computer a servo swept at half its speed. So a loop that waits the same short time again and again,
+ * and switches no output on or off in between, makes up for it: the sketch's own time, which millis()
+ * tells, goes on from the end of each step, and the next steps are cut until it has caught up with the
+ * clock. Every other delay() has its full length: a flash, a beep, a trigger pulse, a debounce, and the
+ * 2 seconds between two readings of the DHT22.
  */
 const STEP_DELAY_MS = 30;
 /** The sketch is never further behind the clock: a page that stood still for a second does not run a second of the sketch at once. */
 const MAX_BEHIND_MS = 50;
-/** A step that is cut to nothing takes this long all the same: the ultrasonic sensor has to see a trigger pulse made with delay(1). */
-const CUT_DELAY_MS = 0.01;
 const RANDOM_MAX = 0x7fffffff;
 /** Only these two UNO pins have external interrupts (INT0, INT1). */
 const INTERRUPT_PINS: Readonly<Record<number, number>> = { 2: 0, 3: 1 };
@@ -181,9 +180,16 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
   /** The sketch's own time, in microseconds: `behind` the clock, and never past the end of the delay() that is going on. */
   let behind = 0;
   let delayEnds = Infinity;
-  /** The length of the last delay(), in milliseconds. */
-  let lastWait = -1;
   const sketchMicros = (): number => Math.min(clock.micros() - behind, delayEnds);
+  /** The length of the last delay(), in milliseconds, and the outputs that were on during it. */
+  let lastWait = -1;
+  let lastOn = 0;
+  /** One bit for each output that is on: a pin that is HIGH, dimmed or playing a tone, and each colour of the RGB LED. */
+  const outputsOn = (): number => {
+    const rgb = board.getPeripheral<RgbPeripheral>(PERIPHERAL_IDS.RGB)?.state;
+    const outputs = [...board.pins.map((p) => p.tone ?? p.pwm ?? p.level), rgb?.r, rgb?.g, rgb?.b];
+    return outputs.reduce<number>((bits, output, i) => bits | (output ? 1 << i : 0), 0);
+  };
 
   /** The pending `noTone()` scheduled by `tone(pin, freq, duration)`, if any. */
   let toneTimer: { pin: number; cancelled: boolean } | null = null;
@@ -270,14 +276,16 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
     async delay(ms: unknown): Promise<void> {
       // delay(unsigned long): a decimal part is dropped like on the board (delay(1.5) waits 1 ms)
       const wait = Math.max(0, Math.trunc(toNumber(ms))) || 0;
-      const step = wait <= STEP_DELAY_MS;
-      if (!step || wait !== lastWait) behind = 0; // not the same step again: nothing is made up for, millis() tells the clock's time
+      const on = outputsOn();
+      const step = wait > 1 && wait <= STEP_DELAY_MS; // delay(1) only lets go for a moment: a timer of the browser takes 4 ms at least
+      if (!step || wait !== lastWait || on !== lastOn) behind = 0; // not the same step again: nothing is made up for, millis() tells the clock's time
       lastWait = wait;
+      lastOn = on;
       const end = sketchMicros() + wait * 1000;
       delayEnds = end;
       // Whole milliseconds: a timer drops the rest, and the sketch would wake too early.
       const left = Math.ceil((end - clock.micros()) / 1000);
-      await clock.sleep(wait && Math.max(left, CUT_DELAY_MS), ctx.signal);
+      await clock.sleep(Math.max(left, 0), ctx.signal);
       behind = step ? Math.min(clock.micros() - end, MAX_BEHIND_MS * 1000) : 0;
       delayEnds = Infinity;
       ctx.throwIfStopped();
