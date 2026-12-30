@@ -92,8 +92,16 @@ p {
 
 .z1-app {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  /* The reload bar (hidden most of the time), the header, the page. The last two keep their own
+     row: placed one after the other, the bar would take the header's row and push the page under it. */
+  grid-template-rows: auto auto minmax(0, 1fr);
   background: var(--page-light), var(--bg);
+}
+.z1-app > .z1-header {
+  grid-row: 2;
+}
+.z1-app > .z1-main {
+  grid-row: 3;
 }
 
 .z1-main {
@@ -136,7 +144,7 @@ p {
     height: auto;
   }
   .z1-app {
-    grid-template-rows: auto auto;
+    grid-template-rows: auto auto auto;
   }
   .z1-main {
     grid-template-columns: minmax(0, 1fr);

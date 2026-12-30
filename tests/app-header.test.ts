@@ -397,6 +397,20 @@ describe('header at 1366×768 and 1280×800 (docs/PYTHON.md §7.14)', () => {
     expect(root.querySelector('.z1-header')!.children).toHaveLength(4); // brand, mode switch, actions, run status
   });
 
+  it('the "simulator was updated" bar takes a row of its own: the header and the page keep theirs', () => {
+    const root = start();
+    for (const [width, height, page] of [
+      [1366, 643, 'minmax(0, 1fr)'], // the page gets the height that is left
+      [390, 700, 'auto'], // a phone: the whole page scrolls
+    ]) {
+      const rules = rulesAt(Number(width), Number(height));
+      expect(cssValue(rules, root.querySelector('.z1-app')!, 'grid-template-rows'), `${width}×${height}`).toBe(`auto auto ${page}`);
+      expect(cssValue(rules, root.querySelector('.z1-header')!, 'grid-row'), `${width}×${height}`).toBe('2');
+      expect(cssValue(rules, root.querySelector('.z1-main')!, 'grid-row'), `${width}×${height}`).toBe('3');
+    }
+    expect(root.querySelector('.z1-app')!.firstElementChild).toBe(root.querySelector('[data-slot="update"]'));
+  });
+
   it('has a compact inputs panel in the short windows of school laptops only (the fit itself is measured in Chromium)', () => {
     const root = start();
     const hint = root.querySelector('.z1-control-hint')!;
