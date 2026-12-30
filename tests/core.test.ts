@@ -9,8 +9,11 @@ type Api = Record<string, (...args: unknown[]) => unknown>;
 /** A clock that wakes the sketch too late, as a busy page does; never from a sleep of nothing. */
 class LateClock extends VirtualClock {
   late = 0;
+  /** Called when the time is up, before the sketch goes on: an interrupt can come in between. */
+  beforeWaking = (): void => {};
   override async sleep(ms: number, signal?: AbortSignal): Promise<void> {
     await super.sleep(ms > 0 ? ms + this.late : 0, signal);
+    this.beforeWaking();
   }
 }
 
@@ -105,6 +108,24 @@ describe('core API', () => {
     }
   });
 
+  it('millis() and micros() do not tell that the page woke the sketch late from a short delay', async () => {
+    for (const late of [0, 0.3, 4, 16, 45]) {
+      const { api, clock } = make(new LateClock());
+      const [millis, micros] = [(): number => api.millis!() as number, (): number => api.micros!() as number];
+      clock.advance(12.7);
+      for (let i = 0; i < 50; i++) {
+        clock.late = i % 3 ? late : 0;
+        const [ms, us] = [millis(), micros()];
+        const seen: number[] = [];
+        clock.beforeWaking = () => void seen.push(micros());
+        await api.delay!(15);
+        expect([millis() - ms, micros() - us], `${late} ms late`).toEqual([15, 15_000]);
+        expect(seen[0]! >= us && seen[0]! <= micros(), 'time never runs backwards, also for an interrupt').toBe(true);
+        clock.advance(0.35); // the sketch does something
+      }
+    }
+  });
+
   it('a long delay is never shorter than it says, and a page that stood still is not caught up with', async () => {
     const { api, clock } = make(new LateClock());
     const took = async (ms: number): Promise<number> => {
@@ -115,7 +136,9 @@ describe('core API', () => {
     clock.late = 30;
     await api.delay!(10);
     clock.late = 0;
+    const before = api.millis!() as number;
     expect(await took(2000)).toBe(2000); // the DHT22 needs its two seconds
+    expect((api.millis!() as number) - before).toBeGreaterThanOrEqual(2000);
     expect(await took(10)).toBe(10); // nor is the lateness kept for later
     clock.late = 5000; // another program, another tab, a dialog of the browser
     await api.delay!(20);

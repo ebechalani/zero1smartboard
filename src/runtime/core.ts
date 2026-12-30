@@ -60,9 +60,11 @@ const DEFAULT_PULSEIN_TIMEOUT_US = 1_000_000;
 /**
  * A delay() up to this long is on time on average. The browser wakes a sketch late, by up to the time
  * it takes to draw the board, and in a loop of short delays that adds up: on a slow computer a servo
- * swept at half its speed. So what one short delay overslept is taken off the next, but never more
- * than this (a page that stood still for a second does not run a second of the sketch at once). Longer
- * delays keep their full length: sketches wait 2 seconds for a new reading of the DHT22 with them.
+ * swept at half its speed. So the sketch does not see that it overslept: its own time, which millis()
+ * tells, goes on from the end of the delay, and the next short delays are cut until it has caught up.
+ * It is never further behind than this (a page that stood still for a second does not run a second of
+ * the sketch at once). Longer delays keep their full length: sketches wait 2 seconds for a new reading
+ * of the DHT22 with them.
  */
 const SHORT_DELAY_MS = 50;
 const RANDOM_MAX = 0x7fffffff;
@@ -173,8 +175,10 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
   let rng = mulberry32(1);
   const nextRandom = (max: number): number => Math.floor(rng() * max);
 
-  /** By how many milliseconds the last delay(), a short one, ended too late. */
-  let overslept = 0;
+  /** The sketch's own time, in microseconds: `behind` the clock, and never past the end of the delay() that is going on. */
+  let behind = 0;
+  let delayEnds = Infinity;
+  const sketchMicros = (): number => Math.min(clock.micros() - behind, delayEnds);
 
   /** The pending `noTone()` scheduled by `tone(pin, freq, duration)`, if any. */
   let toneTimer: { pin: number; cancelled: boolean } | null = null;
@@ -262,10 +266,12 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
       // delay(unsigned long): a decimal part is dropped like on the board (delay(1.5) waits 1 ms)
       const wait = Math.max(0, Math.trunc(toNumber(ms))) || 0;
       const short = wait <= SHORT_DELAY_MS;
-      const early = short ? overslept : 0;
-      const due = clock.now() + wait - early;
-      await clock.sleep(Math.max(0, wait - early), ctx.signal);
-      overslept = short ? Math.min(Math.max(0, clock.now() - due), SHORT_DELAY_MS) : 0;
+      const end = sketchMicros() + wait * 1000;
+      delayEnds = end;
+      // Whole milliseconds: a timer drops the rest, and the sketch would wake too early.
+      await clock.sleep(short ? Math.ceil(Math.max(0, end - clock.micros()) / 1000) : wait, ctx.signal);
+      behind = short ? Math.min(clock.micros() - end, SHORT_DELAY_MS * 1000) : 0;
+      delayEnds = Infinity;
       ctx.throwIfStopped();
     },
     async delayMicroseconds(us: unknown): Promise<void> {
@@ -273,10 +279,10 @@ export function createCoreApi(ctx: RuntimeContext): Record<string, unknown> {
       ctx.throwIfStopped();
     },
     millis(): number {
-      return __u32(Math.floor(clock.now()));
+      return __u32(Math.floor(sketchMicros() / 1000));
     },
     micros(): number {
-      return __u32(clock.micros());
+      return __u32(sketchMicros());
     },
     yield: (): Promise<void> => ctx.tick(),
 

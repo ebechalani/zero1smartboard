@@ -508,11 +508,15 @@ UNO reference; a few specifics:
   (`ctx.console`) if the pin was never set to OUTPUT: "digitalWrite(pin) but pinMode(pin, OUTPUT) was never called".
 - `delay(ms)`: `await clock.sleep(ms, signal)` then `throwIfStopped()`. The
   decimal part is dropped like the `unsigned long` parameter does
-  (`delay(497.4)` waits 497 ms); clamp negative to 0. What a delay of up to 50 ms
-  overslept (a timer waits until the page has drawn its frame) is taken off the next
-  one, so that a loop of `delay(15)` keeps its speed on a slow computer; longer
-  delays always last their full time. `delayMicroseconds(us)`: sleep(trunc(us)/1000).
-- `millis()` = `Math.floor(clock.now())`, `micros()` = `clock.micros()` (both wrapped `__u32`).
+  (`delay(497.4)` waits 497 ms); clamp negative to 0. A delay of up to 50 ms may end
+  too late (a timer waits until the page has drawn its frame), and a loop of
+  `delay(15)` must keep its speed on a slow computer all the same: the sketch's own
+  time goes on from the end of the delay, up to 50 ms behind the clock, and the next
+  short delays are cut until it has caught up. Longer delays always last their full
+  time. `delayMicroseconds(us)`: sleep(trunc(us)/1000).
+- `micros()` = the sketch's own time, `millis()` = `Math.floor(micros() / 1000)` (both
+  wrapped `__u32`): `millis()` before and after a `delay(15)` are 15 apart, as on the
+  board. Without a late delay it is `clock.micros()`.
 - `tone(pin, freq, duration?)`: board.tone; if duration given, schedule
   `noTone(pin)` after `duration` ms via `clock.sleep` (do not await it; cancel
   if another tone starts). `noTone(pin)`.
