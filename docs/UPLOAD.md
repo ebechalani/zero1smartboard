@@ -323,8 +323,9 @@ Rules:
   with another board that is plugged in too. Chrome hands out a new port object then
   (`BoardPorts.again()` knows it by its USB ids), and on macOS, Linux and ChromeOS it
   forgets a board whose USB chip has no serial number (most CH340): the row then asks
-  to connect it again. A connection that breaks three times within seconds stops with
-  a message.
+  to connect it again, and Connect brings the chooser unless the board itself is back.
+  What is picked there is taken, whatever was plugged in or pulled meanwhile. A
+  connection that breaks three times within seconds stops with a message.
 - **A port that hangs.** Closing waits 3 seconds at most, so that an upload can go on.
   An `open()` that was given up is waited for before the next one: Chrome refuses a
   second `open()` while the first is under way.

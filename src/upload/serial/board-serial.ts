@@ -122,8 +122,10 @@ export class BoardSerial implements BoardLine {
   /** Opening and closing one after the other: a port must be closed before it opens again. */
   private jobs: Promise<unknown> = Promise.resolve();
   private sending: Promise<unknown> = Promise.resolve();
-  /** Incremented by every request about the line: an answer that comes too late (a chooser) is dropped. */
+  /** Incremented by everything that is done with the line: a board that was looked up before is dropped. */
   private request = 0;
+  /** The same for what a person asked for. The board they pick in the chooser only gives way to this, not to what the page did by itself while it was open. */
+  private wish = 0;
   private watching = false;
   /** The student pressed Disconnect, or another program needs the board: nothing connects by itself until they connect again. */
   private declined = false;
@@ -151,15 +153,16 @@ export class BoardSerial implements BoardLine {
 
   async connect(options: { otherBoard?: boolean } = {}): Promise<boolean> {
     if (this.unsupported) return false;
-    const request = ++this.request;
+    const wish = ++this.wish;
+    this.request++;
     this.declined = false;
-    let port = options.otherBoard ? null : await this.ports.known(this.board);
+    let port = options.otherBoard ? null : await this.lookUp();
     if (!port) {
       const asked = this.clock.now();
       try {
         port = await this.ports.request();
       } catch (err) {
-        if (request !== this.request) return false;
+        if (wish !== this.wish) return false;
         const byHand = err instanceof UploadError && err.code === 'ABORTED' && this.clock.now() - asked >= BLOCKED_MS;
         const up = this.state === 'connected' || this.state === 'connecting';
         if (byHand) this.set(this.state, up ? '' : NO_BOARD_CHOSEN);
@@ -168,12 +171,14 @@ export class BoardSerial implements BoardLine {
         return false;
       }
     }
-    if (request !== this.request) return false;
+    if (wish !== this.wish) return false;
+    if (port === this.board && (this.state === 'connected' || this.state === 'connecting')) return true; // plugged in while the chooser was open
     this.breaks = 0;
     return this.open(port, 1);
   }
 
   disconnect(): Promise<void> {
+    this.wish++;
     this.declined = true;
     return this.end('off');
   }
@@ -184,6 +189,7 @@ export class BoardSerial implements BoardLine {
    */
   release(): void {
     if (this.state === 'uploading') return;
+    this.wish++;
     this.declined = true;
     if (this.state === 'connected' || this.state === 'connecting' || this.state === 'unplugged') void this.end('off', LEFT_FREE);
   }
@@ -213,6 +219,7 @@ export class BoardSerial implements BoardLine {
 
   /** An upload needs the port. Resolves once it is free. */
   lend(): Promise<void> {
+    this.wish++;
     this.lentLine = this.state === 'connected' || this.state === 'connecting';
     return this.end('uploading');
   }
@@ -228,6 +235,7 @@ export class BoardSerial implements BoardLine {
     this.lentLine = false;
     if (result) {
       this.board = result.port;
+      void this.noteOthers();
       if (result.baud !== null) {
         this.baud = result.baud;
         this.baudSettled = true;
@@ -242,6 +250,7 @@ export class BoardSerial implements BoardLine {
 
   dispose(): void {
     this.stopPlugged();
+    this.wish++;
     this.listener = null;
     this.watching = false;
     this.declined = true;
@@ -280,11 +289,19 @@ export class BoardSerial implements BoardLine {
     await Promise.race([line.close(), this.clock.sleep(CLOSE_MS)]);
   }
 
-  /** The board of this line, or the one chosen before, when it is plugged in: no chooser. After a break, only the same board. */
+  /**
+   * The board of this line, or the one chosen before, when it is plugged in. After its cable was pulled, or
+   * when the line failed, only the board itself: another one is for a person to choose.
+   */
+  private lookUp(): Promise<WebSerialPortLike | null> {
+    return this.board && this.state !== 'off' ? this.ports.again(this.board, this.others) : this.ports.known(this.board);
+  }
+
+  /** Without a chooser. */
   private async connectKnown(tries: number): Promise<void> {
     if (this.unsupported || this.declined) return;
     const request = ++this.request;
-    const port = this.state === 'unplugged' && this.board ? await this.ports.again(this.board, this.others) : await this.ports.known(this.board);
+    const port = await this.lookUp();
     if (port && request === this.request) await this.open(port, tries);
   }
 
@@ -371,7 +388,8 @@ export class BoardSerial implements BoardLine {
 
   /** A board of this page was plugged in: the one that is waited for, or another one. */
   private plugged(): Promise<void> {
-    return this.state === 'connected' ? this.noteOthers() : this.comeBack();
+    const inUse = this.state === 'connected' || this.state === 'connecting' || this.state === 'uploading';
+    return inUse ? this.noteOthers() : this.comeBack();
   }
 
   /** Not when the board itself is away: the one that came may be it, and the read loop has not seen the break yet. */

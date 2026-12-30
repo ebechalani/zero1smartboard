@@ -434,6 +434,136 @@ describe('the cable', () => {
     expect([line.state, third.open_, other.opens.length]).toEqual(['connected', true, 0]);
   });
 
+  it.each([
+    ['the same kind', undefined],
+    ['another kind', CH340],
+  ])('Connect after the browser forgot its pulled board asks with the chooser, and never takes the other one (%s)', async (_, ids) => {
+    const { serial, port: mine, line } = rig();
+    const other = new FakeBoardPort(ids);
+    serial.granted.push(other);
+    void line.connect({ otherBoard: true }); // `mine` is chosen
+    await pass(1000);
+    mine.break();
+    serial.granted.splice(serial.granted.indexOf(mine), 1); // a chip without a serial number, on macOS, Linux and ChromeOS
+    await pass(1000);
+    expect(line.state).toBe('unplugged');
+    const back = new FakeBoardPort(); // plugged in again: only the chooser has it
+    serial.choice = back;
+    void line.connect();
+    await pass(1000);
+    expect([line.state, back.open_, other.opens.length, serial.choosers]).toEqual(['connected', true, 0, 2]);
+  });
+
+  it('nor does Connect after a connection that kept breaking', async () => {
+    const { serial, port, line } = rig();
+    const other = new FakeBoardPort(CH340);
+    serial.granted.push(other);
+    void line.connect({ otherBoard: true });
+    let mine = port;
+    for (let i = 0; i < 4; i++) {
+      await pass(1500);
+      mine.break();
+      if (i < 3) mine = serial.plugIn(mine);
+    }
+    await pass(1000);
+    expect(line.state).toBe('failed');
+    serial.choice = null; // the chooser is closed again
+    void line.connect();
+    await pass(1000);
+    expect([line.state, other.opens.length, serial.choosers]).toEqual(['failed', 0, 2]);
+  });
+
+  /** The chooser is open for `ms`, then gives `serial.choice`. */
+  function slowChooser(serial: FakeSerial, ms: number): void {
+    const choose = serial.requestPort.bind(serial);
+    serial.requestPort = () => new Promise((resolve, reject) => setTimeout(() => choose().then(resolve, reject), ms));
+  }
+
+  it('the board picked in the chooser is taken, whatever was plugged in or pulled while it was open', async () => {
+    const { serial, port: mine, line } = rig();
+    const away = new FakeBoardPort(CH340);
+    away.connected = false; // allowed before, but not plugged in now
+    serial.granted.push(away);
+    void line.connect({ otherBoard: true });
+    await pass(1000);
+    mine.break();
+    await pass(1000);
+    slowChooser(serial, 6000);
+    const first = line.connect();
+    await pass(2000);
+    const other = serial.plugIn(away);
+    serial.choice = other;
+    await pass(6000);
+    expect([await first, line.state, other.open_]).toEqual([true, 'connected', true]);
+    const second = line.connect({ otherBoard: true });
+    await pass(2000);
+    other.break();
+    const third = new FakeBoardPort();
+    serial.choice = third;
+    await pass(6000);
+    expect([await second, line.state, third.open_]).toEqual([true, 'connected', true]);
+  });
+
+  it('picking the board that the page has connected in the meantime does not start it again', async () => {
+    const { serial, port, line } = rig({ granted: true });
+    line.watch(true);
+    await pass(1000);
+    port.break();
+    await pass(1000);
+    slowChooser(serial, 6000);
+    const picked = line.connect();
+    await pass(2000);
+    const again = serial.plugIn(port);
+    serial.choice = again;
+    await pass(6000);
+    expect([await picked, line.state, again.opens.length, again.resets]).toEqual([true, 'connected', 1, 1]);
+  });
+
+  it('Disconnect, or an upload, while the chooser is open: what is picked there comes too late', async () => {
+    const { serial, port, line } = rig();
+    slowChooser(serial, 3000);
+    let picked = line.connect();
+    await pass(1000);
+    await line.disconnect();
+    await pass(3000);
+    expect([await picked, line.state, port.opens.length]).toEqual([false, 'off', 0]);
+    picked = line.connect({ otherBoard: true });
+    await pass(1000);
+    await line.lend();
+    await pass(3000);
+    expect([await picked, line.state, port.opens.length]).toEqual([false, 'uploading', 0]);
+  });
+
+  it('a second board that is plugged in during an upload is not taken for the one that was pulled', async () => {
+    const { serial, port: mine, line } = rig({ granted: true });
+    const away = new FakeBoardPort();
+    away.connected = false;
+    line.watch(true);
+    await pass(1000);
+    serial.granted.push(away);
+    await line.lend();
+    const other = serial.plugIn(away);
+    await pass(2000);
+    mine.break();
+    line.takeBack(null); // the upload failed
+    await pass(5000);
+    expect([line.state, other.opens.length]).toEqual(['unplugged', 0]);
+  });
+
+  it('nor is the board next to the one that was just uploaded to, when that is pulled before the line is open', async () => {
+    const { serial, port: mine, line } = rig({ granted: true });
+    const other = new FakeBoardPort();
+    serial.granted.push(other);
+    await line.lend();
+    line.watch(true);
+    mine.openErrors.push(new DOMException('Failed to open serial port.', 'NetworkError')); // the system is not ready yet
+    line.takeBack({ port: mine, baud: 9600 });
+    await pass(100);
+    mine.connected = false;
+    await pass(5000);
+    expect([line.state, other.opens.length]).toEqual(['unplugged', 0]);
+  });
+
   it('a connection that keeps breaking stops with a message instead of trying forever', async () => {
     const { port, line } = rig({ granted: true });
     line.watch(true);
